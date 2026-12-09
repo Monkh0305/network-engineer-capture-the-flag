@@ -69,6 +69,11 @@ The repository already has `netlify.toml` and a Netlify Function that routes
    - `NODE_ENV`: `production`.
    - `GEMINI_API_KEY`: optional, if the AI tutor is needed.
 
+   `AUTH_PROVIDER` is a non-secret mode setting. The Netlify config excludes
+   only this key from secret-value scanning so the documented provider value
+   does not trigger a false positive; keep database and service-role values
+   marked as secrets.
+
    Do not set `VITE_API_URL` when the frontend and API use the same Netlify
    domain. Leave `CROSS_SITE_COOKIES=false` in this same-domain setup.
 3. In Supabase **Authentication → URL Configuration**, set the Site URL to the

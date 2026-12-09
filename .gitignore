@@ -9,7 +9,6 @@ coverage/
 .impeccable/
 backup/
 tmp/
-({status
 .tmp-*
 network_ctf.db
 storage/packet-tracer-labs/

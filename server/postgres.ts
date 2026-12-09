@@ -1,7 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export interface DatabaseRunResult {
   changes: number;
@@ -30,11 +29,8 @@ class PostgresSyncDatabase implements DatabaseLike {
   private readonly worker: Worker;
 
   constructor(connectionString: string) {
-    const moduleWorkerPath = fileURLToPath(new URL('./postgres-worker.ts', import.meta.url));
     const functionRoot = process.env.LAMBDA_TASK_ROOT || process.cwd();
-    const workerPath = existsSync(moduleWorkerPath)
-      ? moduleWorkerPath
-      : path.join(functionRoot, 'server', 'postgres-worker.ts');
+    const workerPath = path.join(functionRoot, 'server', 'postgres-worker.ts');
     if (!existsSync(workerPath)) throw new Error(`PostgreSQL worker file not found: ${workerPath}`);
 
     this.worker = new Worker(workerPath, {
