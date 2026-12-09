@@ -2,13 +2,18 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, Plugin} from 'vite';
-import express from 'express';
-import {apiRouter} from './server/api.ts';
 
 function expressApiPlugin(): Plugin {
   return {
     name: 'express-api-plugin',
-    configureServer(server) {
+    async configureServer(server) {
+      // Load the API only when Vite starts its development server. Importing
+      // it while Vite loads this config also initializes the database, which
+      // must not happen during a static production build (for example Netlify).
+      const [{ default: express }, { apiRouter }] = await Promise.all([
+        import('express'),
+        import('./server/api.ts'),
+      ]);
       const app = express();
       app.use(express.json());
       app.use(apiRouter);
