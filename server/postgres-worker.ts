@@ -17,18 +17,18 @@ const serialTables = new Set([
   'competition_bots', 'variants', 'flags',
 ]);
 
-const migrationOrder = [
-  'schema_migrations', 'users', 'learning_paths', 'learning_path_stages', 'missions', 'variants', 'flags',
-  'mission_tasks', 'questions', 'hints', 'achievements', 'assessment_questions',
-  'assessments', 'assessment_question_assignments', 'packet_tracer_labs',
-  'user_progress', 'learning_module_progress', 'user_answers', 'user_hints', 'user_achievements',
-  'assessment_results', 'auth_sessions', 'password_reset_tokens',
-  'user_learning_sessions', 'activity_logs',
+// Import only reusable course content from the local SQLite seed database.
+// Never copy local accounts, sessions, activity, or learner progress to cloud.
+const seedImportOrder = [
+  'learning_paths', 'learning_path_stages', 'missions', 'mission_tasks',
+  'questions', 'hints', 'achievements', 'assessment_questions',
+  'assessments', 'assessment_question_assignments',
 ];
 
 const client = new Client({
   connectionString: workerData.connectionString,
   ssl: workerData.connectionString.includes('localhost') ? undefined : { rejectUnauthorized: false },
+  connectionTimeoutMillis: 10_000,
 });
 
 function quoteIdentifier(value: string): string {
@@ -77,7 +77,7 @@ async function importSqliteDatabase(sqlitePath: string): Promise<void> {
   const sqlite = new DatabaseSync(sqlitePath, { readOnly: true });
   await client.query('BEGIN');
   try {
-    for (const table of migrationOrder) {
+    for (const table of seedImportOrder) {
       const exists = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table);
       if (!exists) continue;
       const pgColumns = new Set((await client.query(
@@ -89,11 +89,19 @@ async function importSqliteDatabase(sqlitePath: string): Promise<void> {
       if (!columns.length) continue;
       const rows = sqlite.prepare(`SELECT * FROM ${quoteIdentifier(table)}`).all() as Array<Record<string, unknown>>;
       const names = columns.map(quoteIdentifier).join(',');
-      const values = columns.map((_, index) => `$${index + 1}`).join(',');
-      for (const row of rows) {
+      const batchSize = 200;
+      for (let offset = 0; offset < rows.length; offset += batchSize) {
+        const batch = rows.slice(offset, offset + batchSize);
+        const values: string[] = [];
+        const parameters: unknown[] = [];
+        for (let rowIndex = 0; rowIndex < batch.length; rowIndex += 1) {
+          const rowPlaceholders = columns.map((_, columnIndex) => `$${rowIndex * columns.length + columnIndex + 1}`);
+          values.push(`(${rowPlaceholders.join(',')})`);
+          parameters.push(...columns.map((column) => batch[rowIndex][column]));
+        }
         await client.query(
-          `INSERT INTO ${quoteIdentifier(table)} (${names}) VALUES (${values}) ON CONFLICT DO NOTHING`,
-          columns.map((column) => row[column]),
+          `INSERT INTO ${quoteIdentifier(table)} (${names}) VALUES ${values.join(',')} ON CONFLICT DO NOTHING`,
+          parameters,
         );
       }
       if (serialTables.has(table)) {
