@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "moduleId": "01",
+      "filename": "module-01-exercise.zip",
+      "size": 1090293,
+      "sha256": "46af527c808a17791016451c079465e7b976d60fa6a8872716bae0f4cc559881",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "02",
+      "filename": "module-02-exercise.zip",
+      "size": 338472,
+      "sha256": "7477c3286e234e97a8e1e9f97bca1004605392cf71e9e4487c6fe80c5cdc9092",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "03",
+      "filename": "module-03-exercise.zip",
+      "size": 2611391,
+      "sha256": "f77461390d5f77ca2ff7bdadbb36ee05ca177ada32971ce282b50631ec148b67",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "04",
+      "filename": "module-04-exercise.zip",
+      "size": 504538,
+      "sha256": "13e2ef289774c03f972947a99b38a9c5bec0a6346c7ddd463f3dbd3f8331f23e",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "05",
+      "filename": "module-05-exercise.zip",
+      "size": 2127555,
+      "sha256": "275a74e5dbce2c415b50e9f648c2ac0fc485105801f6f8dcf80af531e850bc99",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "06",
+      "filename": "module-06-exercise.zip",
+      "size": 305337,
+      "sha256": "50c74c76a8b3eec287bb0b7893efe8a3c3171ea51258ec91c4b0be37c3416446",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "07",
+      "filename": "module-07-exercise.zip",
+      "size": 974956,
+      "sha256": "5921ba8cb542982b95802c750ae0d0ade9937035f36e58b16ef70725a82387f8",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "08",
+      "filename": "module-08-exercise.zip",
+      "size": 577744,
+      "sha256": "59d4445ff220c42a9b055d6f4357cbeb1e80596662ebd08d5279115fb8c62d25",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "09",
+      "filename": "module-09-exercise.zip",
+      "size": 2388087,
+      "sha256": "88a4eb9053874ad6db1840a92c6d32b2bee86fa4769d635d907964c5e63e1734",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "10",
+      "filename": "module-10-exercise.zip",
+      "size": 1525299,
+      "sha256": "c062f06c21a8ea7389277c8b49a071454882f78c22e26d09c36163005c24e756",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "11",
+      "filename": "module-11-exercise.zip",
+      "size": 612274,
+      "sha256": "4b8a84af0970a9accea2ffd858918d9df60b242ea2dd83c591211e6d71256558",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "12",
+      "filename": "module-12-exercise.zip",
+      "size": 990283,
+      "sha256": "12ce24afaea712a8b40399faf918cbac4c69f8f0af856a267ce1de46602e9d53",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "13",
+      "filename": "module-13-exercise.zip",
+      "size": 1111173,
+      "sha256": "8b45c3b237b980603efa1a39b0c2b59fe4a9a519ecaa89fe6184324740a65433",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "14",
+      "filename": "module-14-exercise.zip",
+      "size": 1206993,
+      "sha256": "d92fca42dd06f39b531d51dddffb9e117c539d8bccec72e9d448f59c196b5355",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "15",
+      "filename": "module-15-exercise.zip",
+      "size": 2236964,
+      "sha256": "eef6e2f2cd0145dad1cff0040fab17897e6cc773c4a0efde512719badb80f456",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "16",
+      "filename": "module-16-exercise.zip",
+      "size": 37133,
+      "sha256": "81a529895a641b9d52e061289b078497c086482dc5e15ef0296ebf4045326735",
+      "format": "build-your-own-zip"
+    },
+    {
+      "moduleId": "17",
+      "filename": "module-17-exercise.zip",
+      "size": 2019251,
+      "sha256": "6212afb297789f3353bb16bcabac92babe02a0f6a71371b9e3404faa1da4a7f8",
+      "format": "build-your-own-zip"
+    }
+  ]
+}

@@ -25,6 +25,16 @@ export interface AuthenticatedRequest extends Request {
 const SESSION_COOKIE = 'network_ctf_session';
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
+function sessionCookieOptions() {
+  const crossSite = process.env.CROSS_SITE_COOKIES === 'true';
+  return {
+    httpOnly: true as const,
+    sameSite: crossSite ? 'none' as const : 'lax' as const,
+    secure: crossSite || process.env.NODE_ENV === 'production',
+    path: '/',
+  };
+}
+
 function readCookie(req: Request, name: string): string | null {
   const cookieHeader = req.headers.cookie;
   if (!cookieHeader) return null;
@@ -59,11 +69,8 @@ export function createSession(userId: number): string {
 
 export function setSessionCookie(res: Response, token: string): void {
   res.cookie(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    ...sessionCookieOptions(),
     maxAge: SESSION_DURATION_MS,
-    path: '/',
   });
 }
 
@@ -73,12 +80,7 @@ export function destroySession(req: Request, res: Response): void {
     db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').run(hashSessionToken(token));
   }
 
-  res.clearCookie(SESSION_COOKIE, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-  });
+  res.clearCookie(SESSION_COOKIE, sessionCookieOptions());
 }
 
 export function getSessionUserFromRequest(req: Request): AuthenticatedUser | null {

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Network, Terminal, ShieldAlert, Flag, ArrowRight, CheckCircle2, Lock, Mail, User as UserIcon, Languages } from 'lucide-react';
 import { User } from '../types';
 import { useLanguage } from '../context/LanguageContext';
+import { apiUrl } from '../services/api';
+import { supabase } from '../services/supabase';
 
 interface LoginPageProps {
   onLoginSuccess: (user: User) => void;
@@ -27,7 +29,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         ? { username, email, password }
         : { email, password };
 
-      const res = await fetch(endpoint, {
+      const res = await fetch(apiUrl(endpoint), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -52,7 +54,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setPassword('demo123');
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -65,6 +67,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     } catch (e) {
       console.error(e);
     } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    if (!supabase) {
+      setError(language === 'th'
+        ? 'ยังไม่ได้ตั้งค่า Supabase สำหรับ Google Login'
+        : 'Supabase is not configured for Google sign-in.');
+      return;
+    }
+
+    setError(null);
+    setLoading(true);
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    });
+    if (oauthError) {
+      setError(oauthError.message);
       setLoading(false);
     }
   };
@@ -273,6 +295,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-[#263241]" />
+            <span className="mx-3 text-[10px] font-mono text-[#8D9BA8]">OR</span>
+            <div className="flex-grow border-t border-[#263241]" />
+          </div>
+
+          <button
+            id="google-login-btn"
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={loading}
+            className="w-full rounded-lg border border-[#263241] bg-white px-4 py-2.5 text-xs font-bold text-[#18212b] transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2"
+          >
+            <span aria-hidden="true" className="text-sm font-extrabold text-[#4285F4]">G</span>
+            <span>{language === 'th' ? 'เข้าสู่ระบบด้วย Google' : 'Continue with Google'}</span>
+          </button>
 
           {/* Quick Demo Access for Capstone Evaluators */}
           <div className="pt-2 border-t border-[#263241]/70 space-y-2">

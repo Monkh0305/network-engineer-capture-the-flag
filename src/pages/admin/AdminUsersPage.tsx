@@ -59,7 +59,7 @@ export const AdminUsersPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-gradient-to-br from-slate-800/90 to-slate-950 p-6 shadow-2xl sm:p-8">
+      <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-[var(--admin-hero)] p-6 shadow-2xl sm:p-8">
         <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
         <div className="relative flex items-end justify-between gap-6"><div><p className="font-mono text-[10px] font-bold tracking-[0.2em] text-cyan-300">USER MANAGEMENT</p><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">จัดการผู้ใช้งาน</h2><p className="mt-2 text-sm text-slate-400">ค้นหา ตรวจสอบสิทธิ์ และติดตามความคืบหน้าของผู้เรียน</p></div><div className="hidden rounded-2xl border border-cyan-300/15 bg-cyan-400/[0.06] p-4 text-cyan-300 sm:block"><Users className="h-7 w-7" /></div></div>
       </section>

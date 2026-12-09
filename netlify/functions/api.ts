@@ -1,0 +1,21 @@
+import express from 'express';
+import serverless from 'serverless-http';
+import { apiRouter } from '../../server/api.ts';
+import { checkDatabaseHealth, databaseProvider } from '../../server/database-provider.ts';
+
+const app = express();
+
+app.use(express.json());
+app.get('/health', async (_req, res) => {
+  const database = await checkDatabaseHealth();
+  const healthy = database.status === 'up';
+  res.status(healthy ? 200 : 503).json({
+    status: healthy ? 'ok' : 'degraded',
+    service: 'network-engineer-ctf',
+    database: { provider: databaseProvider, ...database },
+    timestamp: new Date().toISOString(),
+  });
+});
+app.use(apiRouter);
+
+export const handler = serverless(app);

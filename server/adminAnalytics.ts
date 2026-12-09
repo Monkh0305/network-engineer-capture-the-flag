@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import type { DatabaseSync } from 'node:sqlite';
 import { db } from './db.ts';
+import type { DatabaseLike } from './postgres.ts';
 
 export const adminAnalyticsRouter = Router();
 
@@ -18,7 +18,7 @@ function finiteNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(number) ? number : fallback;
 }
 
-export function buildAdminAnalytics(database: DatabaseSync = db) {
+export function buildAdminAnalytics(database: DatabaseLike = db) {
     const learningPerformance = database.prepare(`WITH ranked AS (
       SELECT result.user_id,result.assessment_type,result.score,
         ROW_NUMBER() OVER(PARTITION BY result.user_id,result.assessment_type ORDER BY result.completed_at DESC,result.id DESC) AS rank

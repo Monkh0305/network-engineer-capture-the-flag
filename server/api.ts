@@ -9,7 +9,7 @@ import {
   requireAuth,
   setSessionCookie,
 } from './auth.ts';
-import { hashPassword, hashSessionToken, verifyPassword } from './security.ts';
+import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './security.ts';
 import { closeStaleLearningSessions, endOpenLearningSession, logActivity } from './activity.ts';
 import { adminUsersRouter } from './adminUsers.ts';
 import { adminMissionsRouter } from './adminMissions.ts';
@@ -19,6 +19,15 @@ import { adminAchievementsRouter } from './adminAchievements.ts';
 import { adminAssessmentsRouter } from './adminAssessments.ts';
 import { adminAnalyticsRouter } from './adminAnalytics.ts';
 import { adminReportsRouter } from './adminReports.ts';
+import {
+  createSupabaseUser,
+  getSupabaseUserFromAccessToken,
+  removeSupabaseUser,
+  usesSupabaseAuth,
+  verifySupabasePassword,
+} from './supabase.ts';
+import { geminiRouter } from './gemini.ts';
+import { competitionsRouter } from './competitions.ts';
 
 // Ensure DB is initialized
 initDatabase();
@@ -28,6 +37,39 @@ export const apiRouter = Router();
 function getCurrentUserId(req: Request): number {
   return getAuthenticatedUser(req).id;
 }
+
+function uniqueGoogleUsername(email: string): string {
+  const localPart = email.split('@')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24) || 'user';
+  const base = `google_${localPart}`;
+  let username = base;
+  let suffix = 2;
+
+  while (db.prepare('SELECT id FROM users WHERE username = ?').get(username)) {
+    username = `${base}_${suffix++}`;
+  }
+  return username;
+}
+
+apiRouter.get('/api/learning/modules/progress', requireAuth, (req, res) => {
+  const rows = db.prepare('SELECT module_id AS moduleId,status,progress_percent AS progressPercent,completed_at AS completedAt FROM learning_module_progress WHERE user_id=? ORDER BY module_id').all(getCurrentUserId(req));
+  res.json({ progress: rows });
+});
+
+apiRouter.put('/api/learning/modules/:moduleId/progress', requireAuth, (req, res) => {
+  const moduleId = String(req.params.moduleId).padStart(2, '0');
+  if (!/^0[1-6]$/.test(moduleId)) return res.status(400).json({ error: 'Invalid learning module' });
+  const percent = Math.max(0, Math.min(100, Math.round(Number(req.body?.progressPercent) || 0)));
+  const status = percent >= 100 ? 'completed' : percent > 0 ? 'in_progress' : 'not_started';
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO learning_module_progress(user_id,module_id,status,progress_percent,completed_at,updated_at) VALUES(?,?,?,?,?,?)
+    ON CONFLICT(user_id,module_id) DO UPDATE SET status=excluded.status,progress_percent=excluded.progress_percent,completed_at=excluded.completed_at,updated_at=excluded.updated_at`)
+    .run(getCurrentUserId(req), moduleId, status, percent, percent === 100 ? now : null, now);
+  res.json({ moduleId, status, progressPercent: percent, completedAt: percent === 100 ? now : null });
+});
 
 // Level threshold calculations
 function calculateLevel(xp: number): number {
@@ -39,7 +81,8 @@ function calculateLevel(xp: number): number {
 }
 
 // ---------------- AUTHENTICATION ----------------
-apiRouter.post('/api/auth/register', (req, res) => {
+apiRouter.post('/api/auth/register', async (req, res) => {
+  let createdSupabaseUserId: string | null = null;
   try {
     const { username, email, password } = req.body;
     if (typeof username !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
@@ -56,11 +99,15 @@ apiRouter.post('/api/auth/register', (req, res) => {
       return res.status(409).json({ error: 'Username or email already exists' });
     }
 
+    if (usesSupabaseAuth()) {
+      createdSupabaseUserId = (await createSupabaseUser(normalizedEmail, password, normalizedUsername)).id;
+    }
+
     const insertUser = db.prepare(`
-      INSERT INTO users (username, email, password_hash, level, xp, coins, streak, created_at)
-      VALUES (?, ?, ?, 1, 0, 100, 1, ?)
+      INSERT INTO users (username, email, password_hash, supabase_user_id, level, xp, coins, streak, created_at)
+      VALUES (?, ?, ?, ?, 1, 0, 100, 1, ?)
     `);
-    const result = insertUser.run(normalizedUsername, normalizedEmail, hashPassword(password), new Date().toISOString());
+    const result = insertUser.run(normalizedUsername, normalizedEmail, hashPassword(password), createdSupabaseUserId, new Date().toISOString());
     const userId = Number(result.lastInsertRowid);
 
     // Initialize missions progress: Mission 1 unlocked, others locked
@@ -82,21 +129,47 @@ apiRouter.post('/api/auth/register', (req, res) => {
     logActivity(userId, 'LOGIN');
     res.json({ user });
   } catch (err: any) {
+    if (createdSupabaseUserId) {
+      try { await removeSupabaseUser(createdSupabaseUserId); } catch { /* preserve original error */ }
+    }
     res.status(500).json({ error: err.message });
   }
 });
 
-apiRouter.post('/api/auth/login', (req, res) => {
+apiRouter.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
     if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const user = db.prepare('SELECT id, username, email, password_hash, role, is_active, last_activity, level, xp, coins, streak, created_at FROM users WHERE email = ? OR username = ?')
+    const user = db.prepare('SELECT id, username, email, password_hash, supabase_user_id, role, is_active, last_activity, level, xp, coins, streak, created_at FROM users WHERE email = ? OR username = ?')
       .get(email.trim().toLowerCase(), email.trim()) as any;
 
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    if (usesSupabaseAuth()) {
+      try {
+        const supabaseUser = await verifySupabasePassword(user.email, password);
+        if (!user.supabase_user_id) {
+          db.prepare('UPDATE users SET supabase_user_id = ? WHERE id = ?').run(supabaseUser.id, user.id);
+          user.supabase_user_id = supabaseUser.id;
+        } else if (user.supabase_user_id !== supabaseUser.id) {
+          return res.status(401).json({ error: 'Supabase identity does not match this account' });
+        }
+      } catch {
+        // Seamlessly enroll an existing local account into Supabase Auth after
+        // its legacy password has been verified once.
+        if (!user.supabase_user_id && verifyPassword(password, user.password_hash)) {
+          const supabaseUser = await createSupabaseUser(user.email, password, user.username);
+          db.prepare('UPDATE users SET supabase_user_id = ? WHERE id = ?').run(supabaseUser.id, user.id);
+          user.supabase_user_id = supabaseUser.id;
+        } else {
+          return res.status(401).json({ error: 'Invalid credentials' });
+        }
+      }
+    } else if (!verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
     if (user.is_active !== 1) {
@@ -114,6 +187,78 @@ apiRouter.post('/api/auth/login', (req, res) => {
     res.json({ user });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Exchanges a Supabase OAuth session for this application's httpOnly session.
+// The token is verified server-side; user details supplied by the browser are never trusted.
+apiRouter.post('/api/auth/oauth/supabase', async (req, res) => {
+  try {
+    if (!usesSupabaseAuth()) {
+      return res.status(503).json({ error: 'Supabase authentication is not configured' });
+    }
+
+    const authorization = req.header('authorization');
+    const accessToken = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    if (!accessToken) return res.status(401).json({ error: 'Supabase access token is required' });
+
+    const supabaseUser = await getSupabaseUserFromAccessToken(accessToken);
+    const email = supabaseUser.email?.trim().toLowerCase();
+    if (!email || !supabaseUser.email_confirmed_at) {
+      return res.status(403).json({ error: 'A verified email address is required for Google sign-in' });
+    }
+
+    let user = db.prepare(`
+      SELECT id, username, email, supabase_user_id, role, is_active, last_activity, level, xp, coins, streak, created_at
+      FROM users WHERE supabase_user_id = ? OR email = ?
+    `).get(supabaseUser.id, email) as any;
+
+    if (user) {
+      if (user.supabase_user_id && user.supabase_user_id !== supabaseUser.id) {
+        return res.status(409).json({ error: 'This email is already linked to another sign-in method' });
+      }
+      if (!user.supabase_user_id) {
+        db.prepare('UPDATE users SET supabase_user_id = ? WHERE id = ?').run(supabaseUser.id, user.id);
+        user.supabase_user_id = supabaseUser.id;
+      }
+    } else {
+      const now = new Date().toISOString();
+      const username = uniqueGoogleUsername(email);
+      const result = db.prepare(`
+        INSERT INTO users (username, email, password_hash, supabase_user_id, level, xp, coins, streak, created_at)
+        VALUES (?, ?, ?, ?, 1, 0, 100, 1, ?)
+      `).run(username, email, hashPassword(createSessionToken()), supabaseUser.id, now);
+      const userId = Number(result.lastInsertRowid);
+
+      const missions = db.prepare("SELECT id, order_index FROM missions WHERE status = 'published' ORDER BY order_index ASC")
+        .all() as { id: number; order_index: number }[];
+      const insertProgress = db.prepare(`
+        INSERT INTO user_progress (user_id, mission_id, status, score, xp_earned, completed_at)
+        VALUES (?, ?, ?, 0, 0, NULL)
+      `);
+      missions.forEach((mission) => {
+        insertProgress.run(userId, mission.id, mission.order_index === 1 ? 'unlocked' : 'locked');
+      });
+
+      user = db.prepare(`
+        SELECT id, username, email, supabase_user_id, role, is_active, last_activity, level, xp, coins, streak, created_at
+        FROM users WHERE id = ?
+      `).get(userId);
+    }
+
+    if (user.is_active !== 1) return res.status(403).json({ error: 'This account is disabled' });
+
+    const lastActivity = new Date().toISOString();
+    db.prepare('UPDATE users SET last_activity = ? WHERE id = ?').run(lastActivity, user.id);
+    user.last_activity = lastActivity;
+    db.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').run(lastActivity);
+    const sessionToken = createSession(user.id);
+    setSessionCookie(res, sessionToken);
+    logActivity(user.id, 'LOGIN');
+    delete user.supabase_user_id;
+    res.json({ user });
+  } catch (err: any) {
+    res.status(401).json({ error: err.message || 'Google authentication failed' });
   }
 });
 
@@ -177,6 +322,8 @@ apiRouter.use('/api/admin/achievements', requireAdmin, adminAchievementsRouter);
 apiRouter.use('/api/admin/assessments', requireAdmin, adminAssessmentsRouter);
 apiRouter.use('/api/admin/analytics', requireAdmin, adminAnalyticsRouter);
 apiRouter.use('/api/admin', requireAdmin, adminReportsRouter);
+apiRouter.use('/api/ai', geminiRouter);
+apiRouter.use('/api/competitions', competitionsRouter);
 
 const learningSessionTypes = new Set(['mission', 'learning_path', 'assessment', 'packet_tracer', 'other_learning']);
 const assessmentAnswerOptions = new Set(['A', 'B', 'C', 'D']);

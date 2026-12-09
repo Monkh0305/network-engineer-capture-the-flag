@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import type { DatabaseSync } from 'node:sqlite';
 import { db } from './db.ts';
+import type { DatabaseLike } from './postgres.ts';
 
 export const adminReportsRouter = Router();
 
@@ -41,7 +41,7 @@ function conditions(filters: ReturnType<typeof reportFilters>, options: { user: 
   return { sql: clauses.length ? ` AND ${clauses.join(' AND ')}` : '', parameters };
 }
 
-export function buildAdminReports(query: Record<string, unknown>, database: DatabaseSync = db) {
+export function buildAdminReports(query: Record<string, unknown>, database: DatabaseLike = db) {
   const filters = reportFilters(query);
   const activityFilter = conditions(filters, { user: 'activity.user_id', mission: 'activity.entity_id', date: 'activity.created_at' });
   const currentProgressFilter = conditions({ ...filters, from: null, to: null }, { user: 'progress.user_id', mission: 'progress.mission_id', date: 'progress.completed_at' });
@@ -136,7 +136,7 @@ function sanitizedMetadata(raw: string | null): Record<string, unknown> | null {
   } catch { return null; }
 }
 
-export function buildAdminActivity(query: Record<string, unknown>, database: DatabaseSync = db) {
+export function buildAdminActivity(query: Record<string, unknown>, database: DatabaseLike = db) {
   const page = Math.max(1, Number.parseInt(String(query.page || 1), 10) || 1);
   const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(query.pageSize || 20), 10) || 20));
   const search = String(query.search || '').trim();

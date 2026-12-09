@@ -19,8 +19,7 @@ function getLearningContext(pathname: string): LearningContext | null {
   const missionMatch = pathname.match(/^\/missions\/(\d+)(?:\/|$)/);
   if (missionMatch) return { sessionType: 'mission', missionId: Number(missionMatch[1]) };
   if (pathname === '/missions' || pathname.startsWith('/missions?')) return { sessionType: 'other_learning', missionId: null };
-  if (pathname.startsWith('/learning-paths')) return { sessionType: 'learning_path', missionId: null };
-  if (pathname.startsWith('/assessment')) return { sessionType: 'assessment', missionId: null };
+  if (pathname.startsWith('/competition')) return { sessionType: 'learning_path', missionId: null };
   if (pathname.startsWith('/packet-tracer')) return { sessionType: 'packet_tracer', missionId: null };
   return null;
 }

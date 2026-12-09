@@ -5,14 +5,21 @@ import {
   AdminMissionStatus, AdminPacketTracerLabsResponse, AdminLearningPathsResponse, AdminLearningPath,
   AdminLearningPathStage, AdminAchievement, UserLearningPath, AdminAssessment,
   AdminAssessmentQuestion, AdminAssessmentResult, AdminAssessmentMetrics, AdminAnalyticsData,
-  AdminReportsData, AdminReportOptions, AdminActivityResponse
+  AdminReportsData, AdminReportOptions, AdminActivityResponse, CompetitionMission,
+  CompetitionRoomState, CompetitionQuestion, CompetitionHint
 } from '../types';
+
+const apiBaseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+
+export function apiUrl(endpoint: string): string {
+  return `${apiBaseUrl}${endpoint}`;
+}
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
   headers.set('Content-Type', 'application/json');
 
-  const response = await fetch(endpoint, {
+  const response = await fetch(apiUrl(endpoint), {
     ...options,
     headers,
     credentials: 'include',
@@ -26,6 +33,12 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 }
 
 export const api = {
+  async getLearningProgress(): Promise<{ progress: Array<{ moduleId: string; status: string; progressPercent: number }> }> {
+    return request('/api/learning/modules/progress');
+  },
+  async updateLearningProgress(moduleId: string, progressPercent: number) {
+    return request(`/api/learning/modules/${moduleId}/progress`, { method: 'PUT', body: JSON.stringify({ progressPercent }) });
+  },
   // Auth
   async login(email: string, password: string): Promise<{ user: User }> {
     return request<{ user: User }>('/api/auth/login', {
@@ -38,6 +51,13 @@ export const api = {
     return request<{ user: User }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({ username, email, password })
+    });
+  },
+
+  async loginWithSupabaseAccessToken(accessToken: string): Promise<{ user: User }> {
+    return request<{ user: User }>('/api/auth/oauth/supabase', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
     });
   },
 
@@ -184,7 +204,7 @@ export const api = {
     const form = new FormData();
     form.append('missionId', String(missionId));
     form.append('file', file);
-    const response = await fetch('/api/admin/packet-tracer/upload', {
+    const response = await fetch(apiUrl('/api/admin/packet-tracer/upload'), {
       method: 'POST', body: form, credentials: 'include',
     });
     const data = await response.json();
@@ -193,7 +213,7 @@ export const api = {
   },
 
   getAdminPacketTracerDownloadUrl(missionId: number): string {
-    return `/api/admin/packet-tracer/${missionId}/download`;
+    return apiUrl(`/api/admin/packet-tracer/${missionId}/download`);
   },
 
   async removeAdminPacketTracerLab(missionId: number): Promise<{ success: boolean }> {
@@ -370,6 +390,55 @@ export const api = {
     return request('/api/learning-paths');
   },
 
+  async getCompetitionMissions(): Promise<{ missions: CompetitionMission[] }> {
+    return request('/api/competitions/missions');
+  },
+  async getCurrentCompetition(): Promise<{ code: string | null }> {
+    return request('/api/competitions/current');
+  },
+  async createCompetitionRoom(missionIds: number[], durationMinutes: number, roomName: string, maxParticipants: number | null): Promise<CompetitionRoomState> {
+    return request('/api/competitions/rooms', { method: 'POST', body: JSON.stringify({ missionIds, durationMinutes, roomName, maxParticipants }) });
+  },
+  async joinCompetitionRoom(code: string): Promise<CompetitionRoomState> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/join`, { method: 'POST' });
+  },
+  async getCompetitionRoom(code: string): Promise<CompetitionRoomState> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}`);
+  },
+  async startCompetitionRoom(code: string): Promise<CompetitionRoomState> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/start`, { method: 'POST' });
+  },
+  async addCompetitionBots(code: string, count: number, difficulty = 'medium', displayName = '', avatar = ''): Promise<CompetitionRoomState> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/bots`, { method: 'POST', body: JSON.stringify({ count, difficulty, displayName, avatar }) });
+  },
+  async removeCompetitionBot(code: string, botId: number): Promise<CompetitionRoomState> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/bots/${Math.abs(botId)}`, { method: 'DELETE' });
+  },
+  async cancelCompetition(code: string): Promise<{ success: boolean }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/cancel`, { method: 'POST' });
+  },
+  async endCompetition(code: string): Promise<CompetitionRoomState> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/end`, { method: 'POST' });
+  },
+  async getCompetitionHints(code: string, missionId?: number): Promise<{ hints: CompetitionHint[] }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/hints${missionId ? `?missionId=${missionId}` : ''}`);
+  },
+  async unlockCompetitionHint(code: string, hintId: number): Promise<{ hintText: string; penalty: number; totalPenalty: number }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/hints/${hintId}`, { method: 'POST' });
+  },
+  async submitCompetitionFlag(code: string, missionId: number, flag: string): Promise<{ success: boolean; message?: string; score?: number; awardedScore?: number; penalty?: number; elapsedMs?: number | null; completed?: boolean; state?: CompetitionRoomState }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/flag`, { method: 'POST', body: JSON.stringify({ missionId, flag }) });
+  },
+  async getCompetitionQuestions(code: string): Promise<{ questions: CompetitionQuestion[] }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/questions`);
+  },
+  async answerCompetitionQuestion(code: string, questionId: number, answer: string): Promise<{ isCorrect: boolean }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/answer`, { method: 'POST', body: JSON.stringify({ questionId, answer }) });
+  },
+  async finishCompetition(code: string): Promise<CompetitionRoomState> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/finish`, { method: 'POST' });
+  },
+
   // Leaderboard
   async getLeaderboard(): Promise<{ leaderboard: LeaderboardUser[] }> {
     return request<{ leaderboard: LeaderboardUser[] }>('/api/leaderboard');
@@ -408,7 +477,18 @@ export const api = {
     return request<AssessmentResult>('/api/assessment/results');
   },
 
+  async getAiTutorStatus(): Promise<{ enabled: boolean; model: string }> {
+    return request('/api/ai/status');
+  },
+
+  async askAiTutor(missionId: number, question: string, language: 'th' | 'en'): Promise<{ answer: string }> {
+    return request('/api/ai/tutor', {
+      method: 'POST',
+      body: JSON.stringify({ missionId, question, language }),
+    });
+  },
+
   getLabDownloadUrl(filename: string, missionId?: number): string {
-    return missionId ? `/api/download/lab/mission/${missionId}` : `/api/download/lab/${encodeURIComponent(filename)}`;
+    return apiUrl(missionId ? `/api/download/lab/mission/${missionId}` : `/api/download/lab/${encodeURIComponent(filename)}`);
   }
 };

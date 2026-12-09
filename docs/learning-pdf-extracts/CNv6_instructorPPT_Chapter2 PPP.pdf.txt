@@ -1,0 +1,754 @@
+Chapter 2: Point-to-Point Connections
+CCNA Routing and Switching
+Connecting Networks v6.0
+
+-- 1 of 52 --
+
+2	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ 2.1 Serial Point-to-Point Overview
+• Configure HDLC encapsulation.
+• Explain the fundamentals of point-to-point serial communication across a WAN.
+• Configure HDLC encapsulation on a point-to-point serial link.
+▪ 2.2 PPP Operation
+• Explain how PPP operates across a point-to-point serial link.
+• Compare PPP and HDLC.
+• Explain the PPP-layered architecture and the functions of LCP and NCP.
+• Explain how PPP establishes a session.
+Chapter 2 - Sections & Objectives
+
+-- 2 of 52 --
+
+3	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ 2.3 PPP Implementation
+• Configure PPP encapsulation.
+• Configure PPP encapsulation on a point-to-point serial link.
+• Configure PPP authentication.
+▪ 2.4 Troubleshoot WAN Connectivity
+• Troubleshoot PPP.
+• Troubleshoot PPP using show and debug commands.
+Chapter 2 - Sections & Objectives (Cont.)
+
+-- 3 of 52 --
+
+4	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+2.1 Serial Point-to-Point Overview
+
+-- 4 of 52 --
+
+5	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Serial Communications
+Serial and Parallel Ports ▪ A WAN is owned by a service provider
+and a LAN is typically owned by an
+organization.
+▪ Point-to-point connections connect LANs
+to service provider WANs and connect
+LAN segments.
+▪ A LAN-to-WAN point-to-point connection
+is also referred to as a serial connection
+or leased-line connection.
+▪ Lines are leased from a carrier.
+▪ Companies pay for a continuous
+connection between two remote sites,
+and the line is continuously active and
+available.
+Serial Point-to-Point Connection
+
+-- 5 of 52 --
+
+6	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Serial Communications
+Serial and Parallel Ports (Cont.) ▪ Serial Communication
+▪ Method of data transmissions in which the bits
+are transmitted sequentially over a single
+channel.
+▪ Equivalent to a pipe only wide enough to fit one
+ball at a time. Multiple balls can go into the pipe,
+but only one at a time, and they only have one
+exit point, the other end of the pipe.
+▪ Parallel communications
+▪ Bits can be transmitted simultaneously over
+multiple wires.
+▪ Sends a byte (eight bits) in the time that a serial
+connection sends a single bit.
+▪ At one time, most PCs included both serial and
+parallel ports. Parallel ports were used to
+connect printers, computers, and other devices
+that required relatively high bandwidth.
+▪ On most PCs, parallel ports and RS-232 serial
+ports have been replaced by the higher speed
+serial Universal Serial Bus (USB) interfaces.
+
+-- 6 of 52 --
+
+7	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Serial Communications
+Point-to-Point Communication Links
+▪ Point-to-point link
+▪ Used when permanent dedicated connections
+are required
+▪ Provides a single, pre-established WAN
+communications path
+▪ Path goes from the customer premises,
+through the provider network, to a remote
+destination, as shown in the figure
+▪ Can connect two geographically distant sites, such as a corporate office in New York and a regional
+office in London
+▪ Not limited to connections that cross land (undersea fiber-optics)
+▪ Usually more expensive than shared services
+▪ Constant availability is essential for some applications such as VoIP or video over IP.
+
+-- 7 of 52 --
+
+8	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Serial Communications
+Serial Bandwidth
+▪ Bandwidth
+▪ Refers to the rate at which data is transferred
+over the communication link.
+▪ Carrier technology will dictate how much
+bandwidth is available.
+▪ North American (T-carrier) specification
+▪ European (E-carrier) system
+▪ U.S. Optical Carrier (OC) bandwidth points
+▪ OC transmission rates are a set of
+standardized specifications for the
+transmission of digital signals carried on
+SONET fiber-optic networks.
+▪ In North America, expressed as a digital signal level number
+(DS0, DS1, etc.), which refers to the rate and format of the signal.
+▪ Most fundamental line speed is 64 kb/s, or DS0.
+▪ 24 DS0s can be bundled to get a DS1 line (T1 line).
+▪ 28 DS1s can be bundled to get a DS3 line (T3 line).
+
+-- 8 of 52 --
+
+9	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HDLC Encapsulation
+WAN Encapsulation Protocols
+▪ Data is encapsulated into frames before
+crossing the WAN link and must be configured
+for the appropriate Layer 2 protocol.
+▪ Choice of protocol depends on the WAN
+technology and the communicating equipment.
+▪ WAN protocols (HDLC and PPP are the focus
+of this course):
+▪ HDLC - Default encapsulation on point-to-point
+connections, dedicated links, and
+circuit-switched connections when the link uses
+two Cisco devices.
+▪ PPP - Provides router-to-router and
+host-to-network connections over synchronous
+and asynchronous circuits. Has built-in security
+mechanisms such as PAP and CHAP.
+▪ Serial Line Internet Protocol (SLIP) - Displaced by PPP.
+▪ X.25/Link Access Procedure, Balanced (LAPB) -
+Predecessor to Frame Relay.
+▪ Frame Relay - Data link layer protocol that handles
+multiple virtual circuits. After X.25.
+▪ ATM - International standard for cell relay in which devices
+send multiple service types, such as voice, video, or data,
+in fixed-length (53-byte) cells. Takes advantage of
+high-speed transmission media such as E3, SONET, and
+T3..
+
+-- 9 of 52 --
+
+10	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HDLC Encapsulation
+HDLC Encapsulation ▪ HDLC is a synchronous data link
+layer protocol developed by the
+International Organization for
+Standardization (ISO).
+▪ HDLC defines a Layer 2 framing
+structure that allows flow and
+error control through
+acknowledgments.
+• Default serial encapsulation
+method when connecting two
+Cisco routers.
+• Cisco’s HDLC is a point-to-point
+protocol that can be used on
+leased lines between two Cisco
+devices.
+• Protocol field makes it possible
+for a single serial link to
+accommodate multiple
+network-layer protocols.
+The figure compares standard HDLC to Cisco HDLC.
+Uses a frame delimiter, or
+flag, to mark beginning
+and end of each frame.
+With an added protocol type
+field, Cisco HDLC can only work
+with other Cisco devices.
+
+-- 10 of 52 --
+
+11	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HDLC Encapsulation
+Configuring HDLC Encapsulation
+▪ Use Cisco HDLC as a
+point-to-point protocol on leased
+lines between two Cisco devices.
+▪ If connecting non-Cisco devices,
+use synchronous PPP.
+▪ If the default encapsulation
+method has been changed, use
+the encapsulation hdlc command
+in interface configuration mode to
+re-enable HDLC.
+
+-- 11 of 52 --
+
+12	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HDLC Encapsulation
+Troubleshooting a Serial Interface
+▪ The show interfaces serial x/x/x
+command displays information
+specific to serial interfaces.
+▪ When HDLC is configured,
+“encapsulation HDLC” should be
+reflected in the output as
+highlighted in the figure.
+▪ “Serial 0/0/0 is up, line protocol is
+up”, indicates that the line is up
+and functioning.
+
+-- 12 of 52 --
+
+13	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HDLC Encapsulation
+Troubleshooting a Serial Interface (Cont.)
+Serial interface issues
+associated with state, and
+how to troubleshoot the
+issue.
+
+-- 13 of 52 --
+
+14	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HDLC Encapsulation
+Troubleshooting a Serial Interface (Cont.)
+Show controllers command
+output indicates the state of
+the interface channels and
+whether a cable is attached
+to the interface. In the figure,
+interface serial 0/0/0 has a
+V.35 DCE cable attached.
+
+-- 14 of 52 --
+
+15	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HDLC Encapsulation
+Packet Tracer - Troubleshooting Serial Interfaces
+
+-- 15 of 52 --
+
+16	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+2.2 PPP Operation
+
+-- 16 of 52 --
+
+17	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Benefits of PPP
+Introducing PPP ▪ PPP encapsulation should be used when there
+is a need to connect to a non-Cisco router.
+▪ PPP encapsulates data frames for transmission
+over Layer 2 physical links.
+▪ PPP establishes a direct connection using serial
+cables, phone lines, trunk lines, cellular
+telephones, specialized radio links, or fiber-optic
+links.
+▪ PPP contains three main components:
+• HDLC-like framing for transporting multiprotocol
+packets over point-to-point links.
+• Extensible Link Control Protocol (LCP) for
+establishing, configuring, and testing the
+data-link connection.
+• Network Control Protocols (NCPs) for
+establishing and configuring different network
+layer protocols (IPv4 and IPv6 Control Protocol).
+What is PPP?
+
+-- 17 of 52 --
+
+18	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Benefits of PPP
+Advantages of PPP
+▪ PPP includes many features not available in HDLC:
+• The link quality management feature (LQM) monitors the quality of the link. LQM
+can be configured with the interface command ppp quality percentage. If the
+error percentage falls below the configured threshold, the link is taken down and
+packets are rerouted or dropped.
+• PPP supports PAP and CHAP authentication.
+
+-- 18 of 52 --
+
+19	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+LCP and NCP
+PPP Layered Architecture
+▪ The figure maps the layered
+architecture of PPP against the Open
+System Interconnection (OSI) model.
+▪ PPP and OSI share the same physical
+layer, but PPP distributes the
+functions of LCP and NCP differently.
+▪ PPP requires a full-duplex circuit,
+either dedicated or switched, that can
+operate in an asynchronous or
+synchronous bit-serial mode.
+▪ Most of the work done by PPP
+happens at the data link and network
+layers, by LCP and NCPs.
+
+-- 19 of 52 --
+
+20	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+LCP and NCP
+PPP – Link Control Protocol (LCP)
+▪ LCP functions within the data link layer
+and has a role in establishing,
+configuring, and testing the data-link
+connection.
+▪ LCP establishes the point-to-point link.
+▪ LCP also negotiates and sets up
+control options on the WAN data link,
+which are handled by the NCPs.
+▪ After the link is established, PPP also
+uses LCP to agree automatically on
+encapsulation formats such as
+authentication, compression, and error
+detection.
+
+-- 20 of 52 --
+
+21	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+LCP and NCP
+PPP – Network Control Protocol (NCP)
+▪ PPP permits multiple network layer
+protocols to operate on the same
+communications link.
+▪ For every network layer protocol used,
+PPP uses a separate NCP, as shown
+in the figure. IPv4 uses IP Control
+Protocol and IPv6 uses IPv6 Control
+Protocol.
+▪ NCPs include functional fields
+containing standardized codes to
+indicate the network layer protocol that
+PPP encapsulates.
+• Value 8021 = IPCP
+• Value 8057 = IPv6CP
+
+-- 21 of 52 --
+
+22	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+LCP and NCP
+PPP Frame Structure
+▪ Flag - A single byte that indicates the beginning or end of a frame. The Flag field consists of the
+binary sequence 01111110.
+▪ Address - A single byte that contains the binary sequence 11111111, the standard broadcast
+address
+▪ Control - A single byte that contains the binary sequence 00000011, which calls for transmission of
+user data in an unsequenced frame.
+▪ Protocol - Two bytes that identify the protocol encapsulated in the information field of the frame.
+▪ Data - Zero or more bytes that contain the datagram for the protocol specified in the protocol field.
+▪ Frame Check Sequence (FCS) – This is normally 16 bits (2 bytes). If the receiver’s calculation of the
+FCS does not match the FCS in the PPP frame, the PPP frame is silently discarded
+PPP Frame Fields
+
+-- 22 of 52 --
+
+23	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+PPP Sessions
+Establishing a PPP Session
+▪ Phase 1: Link establishment and configuration
+negotiation - Before PPP exchanges any network
+layer datagrams, such as IP, the LCP must first open
+the connection and negotiate configuration options.
+This phase is complete when the receiving router
+sends a configuration-acknowledgment frame back to
+the router initiating the connection.
+▪ Phase 2: Link quality determination (optional) -
+The LCP tests the link to determine whether the link
+quality is sufficient to bring up network layer
+protocols.
+▪ Phase 3: Network layer protocol configuration negotiation - After the LCP has finished Phase 2,
+the appropriate NCP can separately configure the network layer protocols, and bring them up and
+take them down at any time. If the LCP closes the link, it informs the network layer protocols so that
+they can take appropriate action.
+
+-- 23 of 52 --
+
+24	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+PPP Sessions
+LCP Operation
+▪ LCP operation includes provisions for 3
+classes of LCP frames:
+• Link-establishment frames
+• Link-maintenance frames
+• Link-termination frames
+▪ During link establishment, the LCP
+opens the connection and negotiates
+the configuration parameters. The link
+establishment process starts with the
+initiating device sending a
+Configure-Request frame to the
+responder.
+Link Establishment
+▪ Responder processes the request:
+• If the options are not acceptable or not recognized, the
+responder sends a Configure-Nak or Configure-Reject
+message.
+• If the options are acceptable, the responder responds
+with a Configure-Ack message and the process moves
+on to the authentication stage. The operation of the link is
+handed over to the NCP.
+▪ When NCP has completed all necessary configurations,
+including validating authentication, the line is available
+for data transfer. During the exchange of data, LCP
+transitions into link maintenance.
+
+-- 24 of 52 --
+
+25	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+PPP Sessions
+LCP Operation (Cont.)
+▪ During link maintenance, LCP can use
+messages to provide feedback and test
+the link.
+• Echo-Request, Echo-Reply, and
+Discard-Request - These frames can
+be used for testing the link.
+• Code-Reject and Protocol-Reject -
+These frame types provide feedback
+when one device receives an invalid
+frame. The sending device will resend
+the packet.
+Link Maintenance
+
+-- 25 of 52 --
+
+26	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+PPP Sessions
+LCP Operation (Cont.)
+▪ Link Termination
+• After the transfer of data at the network
+layer completes, the LCP terminates the
+link. NCP only terminates the network
+layer and NCP link. The link remains
+open until the LCP terminates it.
+• PPP can terminate the link at any time
+because of the loss of the carrier,
+authentication failure, link quality failure,
+the expiration of an idle-period timer, or
+the administrative closing of the link.
+• The LCP closes the link by exchanging
+Terminate packets.
+Device initiating the shutdown sends a
+Terminate-Request message. Other device
+replies with a Terminate-Ack.
+
+-- 26 of 52 --
+
+27	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+PPP Sessions
+PPP Configuration Options
+▪ Authentication using either PAP or
+CHAP
+▪ Compression using either Stacker or
+Predictor
+▪ Multilink that combines two or more
+channels to increase the WAN
+bandwidth
+
+-- 27 of 52 --
+
+28	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+PPP Sessions
+NCP Explained ▪ After LCP has established the link, the
+routers exchange IPCP messages,
+negotiating options specific to IPv4.
+▪ IPCP is responsible for configuring,
+enabling, and disabling the IPv4 modules
+on both ends of the link.
+▪ IPCP negotiates two options:
+▪ Compression - Allows devices to negotiate
+an algorithm to compress TCP and IP
+headers and save bandwidth.
+▪ IPv4-Address - Allows the initiating device
+to specify an IPv4 address to use for
+routing IP over the PPP link, or to request
+an IPv4 address for the responder.
+▪ After the NCP process is complete, the link
+goes into the open state and LCP takes
+over again in a link maintenance phase.
+When data transfer is complete, NCP terminates the
+protocol link and LCP terminates the PPP connection.
+
+-- 28 of 52 --
+
+29	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+2.3 PPP Implementation
+
+-- 29 of 52 --
+
+30	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP
+PPP Configuration Options
+▪ Compression - Two
+compression protocols available
+in Cisco routers are Stacker and
+Predictor.
+▪ Error detection - Identifies fault
+conditions. The Quality and
+Magic Number options help
+ensure a reliable, loop-free data
+link.
+▪ PPP Callback - PPP callback is
+used to enhance security. With
+this LCP option, a Cisco router
+can act as a callback client or a
+callback server.
+Configurable Options Field Codes
+
+-- 30 of 52 --
+
+31	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP
+PPP Basic Configuration Command
+▪ Remember that if PPP is not
+configured on a Cisco router,
+the default encapsulation for
+serial interfaces is HDLC.
+▪ PPP is a Layer 2 encapsulation
+that supports various Layer 3
+protocols including IPv4 and
+IPv6.
+
+-- 31 of 52 --
+
+32	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP
+PPP Compression Commands
+▪ Point-to-point software
+compression on serial interfaces
+can be configured after PPP
+encapsulation is enabled.
+▪ Because this option invokes a
+software compression process,
+it can affect system
+performance.
+
+-- 32 of 52 --
+
+33	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP
+PPP Link Quality Monitoring Command
+▪ The ppp quality
+percentage command ensures that
+the link meets the set quality
+requirement; otherwise, the link
+closes down
+▪ Percentages are calculated for both
+incoming and outgoing directions
+▪ Configuration ppp quality 80,
+shown in the figure, sets minimum
+quality to 80%
+
+-- 33 of 52 --
+
+34	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP
+PPP Multilink Commands
+▪ Multilink PPP provides a method for
+spreading traffic across multiple
+physical WAN links.
+▪ Configuring MPPP requires two
+steps, as shown in the figure.
+▪ Step 1. Create a multilink bundle.
+▪ Step 2. Assign interfaces to the
+multilink bundle.
+▪ To disable PPP multilink, use the no
+ppp multilink command on each of
+the bundled interfaces.
+
+-- 34 of 52 --
+
+35	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP
+Verifying PPP Configuration
+
+-- 35 of 52 --
+
+36	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP Authentication
+PPP Authentication Protocols ▪ PAP is a very basic two-way process
+with no encryption. The username
+and password are sent in plaintext. If
+it is accepted, the connection is
+allowed.
+▪ CHAP is more secure than PAP. It
+involves a three-way exchange of a
+shared secret.
+▪ The authentication phase of a PPP
+session is optional. If used, the peer
+is authenticated after LCP
+establishes the link and chooses the
+authentication protocol.
+▪ Authentication takes place before the
+network layer protocol configuration
+phase begins.
+
+-- 36 of 52 --
+
+37	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP Authentication
+Password Authentication Protocol (PAP)
+Note: PAP is not a strong authentication
+protocol. Using PAP, passwords are sent
+across the link in plaintext and there is no
+protection from playback or repeated
+trial-and-error attacks.
+Initiating PAP – R1 Sends its PAP username and
+password to R3.
+Completing PAP – R3 Evaluates R1’s username and
+password against its local database. If it matches, it
+accepts the connection. If not, it rejects the
+connection.
+
+-- 37 of 52 --
+
+38	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP Authentication
+Challenge Handshake Authentication Protocol (CHAP)
+Note: CHAP conducts periodic challenges to make sure
+that the remote node still has a valid password value.
+#1 R3 initiates the 3-way handshake and
+sends a challenge message to R1.
+#2 The remote node responds with a value
+that is calculated using a one-way hash
+function.
+#3 The local router checks the response against its own
+calculation of the expected hash value. If the values
+match, the initiating node acknowledges the
+authentication.
+
+-- 38 of 52 --
+
+39	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP Authentication
+PPP Authentication Command
+▪ To specify the order in which the CHAP or PAP protocols are requested on the
+interface, use the ppp authentication interface configuration command. Use
+the no form of the command to disable this authentication.
+▪ PAP, CHAP, or both can be enabled. If both methods are enabled, the first method
+specified is requested during link negotiation. If the peer suggests using the second
+method or simply refuses the first method, the second method should be tried.
+
+-- 39 of 52 --
+
+40	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP Authentication
+Configuring PPP with Authentication
+PAP Authentication Configuration
+CHAP Authentication Configuration
+PAP: Hostname on one router must match the
+username the other router has configured for PPP.
+The passwords must also match.
+CHAP: Hostname on one router must match the
+username the other router has configured. The
+passwords must also match. Occurs on link
+establishment and can be repeated.
+
+-- 40 of 52 --
+
+41	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP Authentication
+Packet Tracer – Configuring PAP and CHAP Authentication
+
+-- 41 of 52 --
+
+42	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configure PPP Authentication
+Lab – Configuring Basic PPP with Authentication
+
+-- 42 of 52 --
+
+43	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+2.4 Troubleshoot WAN Connectivity
+
+-- 43 of 52 --
+
+44	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Troubleshoot PPP
+Troubleshooting PPP Serial Encapsulation
+▪ debug command
+must not be used
+as a monitoring
+tool
+▪ meant to be used
+for a short period
+of time for
+troubleshooting
+▪ can consume a
+significant
+amount of
+resources
+debug ppp Command Parameters
+
+-- 44 of 52 --
+
+45	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Troubleshoot PPP
+Debug PPP
+
+-- 45 of 52 --
+
+46	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Troubleshoot PPP
+Troubleshooting a PPP Configuration with Authentication
+In the last line, the code 4 means that a failure has occurred. Other code values are as follows:
+1 – Challenge 2 – Response 3 – Success 4 - Failure
+id - 3 is the ID number per LCP packet format 	len - 48 is the packet length without the header
+
+-- 46 of 52 --
+
+47	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Troubleshoot PPP
+Packet Tracer - Troubleshooting a PPP Configuration with Authentication
+
+-- 47 of 52 --
+
+48	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Troubleshoot PPP
+Lab - Troubleshooting Basic PPP with Authentication
+
+-- 48 of 52 --
+
+49	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+2.5 Summary
+
+-- 49 of 52 --
+
+50	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Conclusion
+Packet Tracer – Skills Integration Challenge
+
+-- 50 of 52 --
+
+51	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+• Configure HDLC encapsulation.
+• Explain how PPP operates across a point-to-point serial link.
+• Configure PPP encapsulation.
+• Troubleshoot PPP
+Conclusion
+Chapter 2: Point-to-Point Connections
+
+-- 51 of 52 --
+
+
+
+-- 52 of 52 --
+

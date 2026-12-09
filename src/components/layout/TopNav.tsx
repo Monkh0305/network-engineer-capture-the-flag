@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import {
-  Award, Bell, BookOpen, ChevronDown, ClipboardCheck, Crosshair, Flame,
+  Bell, BookOpen, ChevronDown, Crosshair, Flame,
   Languages, LayoutDashboard, LogOut, Menu, Moon, Search, Star, Sun,
-  ShieldCheck, Terminal, Trophy, User as UserIcon, Users, X,
+  ShieldCheck, Trophy, User as UserIcon, Users, X,
 } from 'lucide-react';
 import { User } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
@@ -40,12 +40,10 @@ export const TopNav: React.FC<TopNavProps> = ({
 
   const topNavItems = [
     { id: 'dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
-    { id: 'learning-path', label: t('nav.learning_path'), icon: BookOpen },
-    { id: 'missions', label: t('nav.missions'), icon: Crosshair },
-    { id: 'packet-tracer', label: t('nav.packet_tracer'), icon: Terminal },
+    { id: 'missions', label: language === 'th' ? 'การเรียนรู้' : 'Learning', icon: BookOpen },
+    { id: 'learning-path', label: language === 'th' ? 'การแข่งขัน' : 'Competition', icon: Crosshair },
     { id: 'leaderboard', label: t('nav.leaderboard'), icon: Trophy },
     { id: 'achievements', label: t('nav.achievements'), icon: Users },
-    { id: 'assessment', label: language === 'th' ? 'แบบประเมิน' : 'Assessment', icon: ClipboardCheck },
   ];
 
   const goTo = (tab: string) => {
@@ -168,7 +166,6 @@ export const TopNav: React.FC<TopNavProps> = ({
               <div className="fixed left-3 right-3 top-[5.5rem] rounded-2xl border border-[#34383D] bg-[#1C1F23] p-2 text-sm shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-[4.5rem] sm:w-64">
                 <button type="button" onClick={() => { onNavigateProfile(); setShowProfileDropdown(false); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-slate-300 hover:bg-white/[0.06] hover:text-white"><UserIcon className="h-4 w-4 text-[#4ADE80]" />{language === 'th' ? 'ข้อมูลผู้ใช้' : 'View Profile'}</button>
                 {displayUser.role === 'admin' && <button type="button" onClick={() => goTo('admin')} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-cyan-300 hover:bg-cyan-400/10 hover:text-cyan-200"><ShieldCheck className="h-4 w-4" />{language === 'th' ? 'กลับไปยัง Admin Panel' : 'Return to Admin Panel'}</button>}
-                <button type="button" onClick={() => goTo('assessment')} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-slate-300 hover:bg-white/[0.06] hover:text-white"><Award className="h-4 w-4 text-[#FB923C]" />{language === 'th' ? 'แบบประเมินก่อนและหลังเรียน' : 'Pre/Post Assessment'}</button>
                 {onLogout && <button type="button" onClick={() => { onLogout(); setShowProfileDropdown(false); }} className="mt-1 flex w-full items-center gap-2 border-t border-[#34383D] px-3 py-2.5 text-left text-red-400 hover:bg-red-500/10 hover:text-red-300"><LogOut className="h-4 w-4" />{t('nav.logout')}</button>}
               </div>
             )}

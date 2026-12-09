@@ -69,8 +69,8 @@ export const AdminPacketTracerPage: React.FC = () => {
   };
 
   return <div className="space-y-5 pb-8">
-    <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-gradient-to-br from-slate-800/95 via-slate-900 to-slate-950 p-6 shadow-2xl sm:p-8">
-      <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl" />
+    <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-[var(--admin-hero)] p-6 shadow-2xl sm:p-8">
+      <div className="absolute inset-0 opacity-[0.12] [background-image:radial-gradient(#67e8f9_1px,transparent_1px)] [background-size:24px_24px]" />
       <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
         <div><p className="font-mono text-[10px] font-bold tracking-[.2em] text-cyan-300">PACKET TRACER LAB MANAGEMENT</p><h1 className="mt-2 text-2xl font-black sm:text-3xl">จัดการไฟล์แล็บ Packet Tracer</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">อัปโหลดและเชื่อมไฟล์ `.pkt` หรือ `.pka` กับภารกิจ โดยไฟล์จะพร้อมให้ผู้เรียนดาวน์โหลดไปเปิดใน Cisco Packet Tracer</p></div>
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-300/15 bg-emerald-400/[.06] px-4 py-3 text-xs text-emerald-300"><ShieldCheck className="h-5 w-5" /><span>ไฟล์ถูกตรวจสอบและตั้งชื่อภายในอย่างปลอดภัย</span></div>

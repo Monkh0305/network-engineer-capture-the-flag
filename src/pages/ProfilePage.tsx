@@ -18,10 +18,9 @@ import { localizeCategoryLabel } from '../context/contentLocalization';
 
 interface ProfilePageProps {
   user: User;
-  onNavigateTab: (tab: string) => void;
 }
 
-export const ProfilePage: React.FC<ProfilePageProps> = ({ user, onNavigateTab }) => {
+export const ProfilePage: React.FC<ProfilePageProps> = ({ user }) => {
   const { language, t } = useLanguage();
   const [assessmentResults, setAssessmentResults] = useState<AssessmentResult | null>(null);
   const [categories, setCategories] = useState<CategoryProgress[]>([]);
@@ -98,12 +97,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ user, onNavigateTab })
               <p className="text-[11px] text-[#8D9BA8]">{t('prof.capstone_sub')}</p>
             </div>
           </div>
-          <button
-            onClick={() => onNavigateTab('assessment')}
-            className="text-xs text-[#00C2FF] hover:underline font-mono"
-          >
-            {t('prof.open_assessment')} →
-          </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

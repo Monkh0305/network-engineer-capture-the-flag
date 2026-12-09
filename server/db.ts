@@ -1,10 +1,27 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { hashPassword, isPasswordHash } from './security.ts';
+import { createPostgresDatabase, postgresConnectionString, type DatabaseLike } from './postgres.ts';
 
 // Database file path
 const DB_FILE = path.resolve(process.cwd(), 'network_ctf.db');
-export const db = new DatabaseSync(DB_FILE);
+const usesPostgres = Boolean(postgresConnectionString());
+export const db: DatabaseLike = usesPostgres ? createPostgresDatabase() : new DatabaseSync(DB_FILE) as unknown as DatabaseLike;
+
+const canonicalMissionTitles: Record<number, string> = {
+  1: 'ภารกิจ 01 — การเชื่อมต่อของสายสัญญาณ',
+  2: 'ภารกิจ 02 — การตั้งค่า IP Address และ Subnet',
+  3: 'ภารกิจ 03 — การกำหนด Subnet Mask',
+  4: 'ภารกิจ 04 — การกำหนด Default Gateway',
+  5: 'ภารกิจ 05 — การจัดการพอร์ตของ Switch',
+  6: 'ภารกิจ 06 — การกำหนด VLAN',
+  7: 'ภารกิจ 07 — การกำหนด VLAN Trunking',
+  8: 'ภารกิจ 08 — การกำหนดเส้นทางแบบ Static Route',
+  9: 'ภารกิจ 09 — การกำหนดเส้นทางด้วย OSPF',
+  10: 'ภารกิจ 10 — การให้บริการ DHCP',
+  11: 'ภารกิจ 11 — การให้บริการ DNS',
+  12: 'ภารกิจ 12 — การตรวจสอบและแก้ไขปัญหาเครือข่ายองค์กร',
+};
 
 interface TableColumn {
   name: string;
@@ -42,6 +59,8 @@ function migrateMissionManagementSchema() {
   db.prepare(`UPDATE missions SET status = 'published' WHERE status IS NULL OR status NOT IN ('draft', 'published', 'archived')`).run();
   db.prepare(`UPDATE missions SET created_at = ? WHERE created_at IS NULL`).run(now);
   db.prepare(`UPDATE missions SET updated_at = ? WHERE updated_at IS NULL`).run(now);
+  const updateMissionTitle = db.prepare('UPDATE missions SET title = ?, updated_at = ? WHERE id = ?');
+  for (const [id, title] of Object.entries(canonicalMissionTitles)) updateMissionTitle.run(title, now, Number(id));
 
   const missionsWithoutSlugs = db.prepare(`SELECT id, title FROM missions WHERE slug IS NULL OR trim(slug) = ''`).all() as unknown as Array<{ id: number; title: string }>;
   const updateSlug = db.prepare('UPDATE missions SET slug = ? WHERE id = ?');
@@ -234,6 +253,126 @@ function migrateAssessmentManagementSchema() {
   }
 }
 
+function migrateCompetitionSchema() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS competition_rooms (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      mission_id INTEGER NOT NULL,
+      host_user_id INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'lobby',
+      duration_seconds INTEGER NOT NULL DEFAULT 1800,
+      started_at TEXT,
+      ended_at TEXT,
+      ended_by INTEGER,
+      end_reason TEXT,
+      room_name TEXT,
+      max_participants INTEGER,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (mission_id) REFERENCES missions(id) ON DELETE CASCADE,
+      FOREIGN KEY (host_user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS competition_members (
+      room_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      joined_at TEXT NOT NULL,
+      finished_at TEXT,
+      correct_count INTEGER NOT NULL DEFAULT 0,
+      elapsed_ms INTEGER,
+      score INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'active',
+      last_solved_at TEXT,
+      PRIMARY KEY (room_id,user_id),
+      FOREIGN KEY (room_id) REFERENCES competition_rooms(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS competition_room_questions (
+      room_id INTEGER NOT NULL,
+      question_id INTEGER NOT NULL,
+      order_index INTEGER NOT NULL,
+      PRIMARY KEY (room_id,question_id),
+      FOREIGN KEY (room_id) REFERENCES competition_rooms(id) ON DELETE CASCADE,
+      FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS competition_answers (
+      room_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      question_id INTEGER NOT NULL,
+      answer TEXT NOT NULL,
+      is_correct INTEGER NOT NULL,
+      answered_at TEXT NOT NULL,
+      PRIMARY KEY (room_id,user_id,question_id),
+      FOREIGN KEY (room_id,user_id) REFERENCES competition_members(room_id,user_id) ON DELETE CASCADE,
+      FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS competition_hint_usage (
+      room_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      hint_id INTEGER NOT NULL,
+      used_at TEXT NOT NULL,
+      PRIMARY KEY (room_id,user_id,hint_id),
+      FOREIGN KEY (room_id,user_id) REFERENCES competition_members(room_id,user_id) ON DELETE CASCADE,
+      FOREIGN KEY (hint_id) REFERENCES hints(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS competition_room_missions (
+      room_id INTEGER NOT NULL,
+      mission_id INTEGER NOT NULL,
+      order_index INTEGER NOT NULL,
+      score_value INTEGER NOT NULL DEFAULT 1000,
+      PRIMARY KEY (room_id,mission_id),
+      FOREIGN KEY (room_id) REFERENCES competition_rooms(id) ON DELETE CASCADE,
+      FOREIGN KEY (mission_id) REFERENCES missions(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS competition_mission_solves (
+      room_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      mission_id INTEGER NOT NULL,
+      solved_at TEXT NOT NULL,
+      awarded_score INTEGER NOT NULL,
+      PRIMARY KEY (room_id,user_id,mission_id),
+      FOREIGN KEY (room_id,user_id) REFERENCES competition_members(room_id,user_id) ON DELETE CASCADE,
+      FOREIGN KEY (mission_id) REFERENCES missions(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS competition_bots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id INTEGER NOT NULL,
+      display_name TEXT NOT NULL,
+      difficulty TEXT NOT NULL DEFAULT 'medium',
+      avatar TEXT NOT NULL DEFAULT 'router',
+      status TEXT NOT NULL DEFAULT 'active',
+      joined_at TEXT NOT NULL,
+      finished_at TEXT,
+      last_solved_at TEXT,
+      solved_count INTEGER NOT NULL DEFAULT 0,
+      elapsed_ms INTEGER,
+      score INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (room_id) REFERENCES competition_rooms(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_competition_rooms_code ON competition_rooms(code);
+    CREATE INDEX IF NOT EXISTS idx_competition_members_room ON competition_members(room_id);
+    CREATE INDEX IF NOT EXISTS idx_competition_bots_room ON competition_bots(room_id);
+  `);
+  const memberColumns = db.prepare('PRAGMA table_info(competition_members)').all() as unknown as TableColumn[];
+  if (!memberColumns.some((column) => column.name === 'hints_used')) {
+    db.exec('ALTER TABLE competition_members ADD COLUMN hints_used INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!memberColumns.some((column) => column.name === 'is_bot')) {
+    db.exec('ALTER TABLE competition_members ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!memberColumns.some((column) => column.name === 'status')) db.exec("ALTER TABLE competition_members ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+  if (!memberColumns.some((column) => column.name === 'last_solved_at')) db.exec('ALTER TABLE competition_members ADD COLUMN last_solved_at TEXT');
+  const roomColumns = db.prepare('PRAGMA table_info(competition_rooms)').all() as unknown as TableColumn[];
+  const roomAdditions = [
+    ['ended_at', 'TEXT'], ['ended_by', 'INTEGER'], ['end_reason', 'TEXT'],
+    ['room_name', 'TEXT'], ['max_participants', 'INTEGER'],
+  ] as const;
+  for (const [name, definition] of roomAdditions) {
+    if (!roomColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE competition_rooms ADD COLUMN ${name} ${definition}`);
+  }
+  db.prepare(`INSERT OR IGNORE INTO competition_room_missions(room_id,mission_id,order_index,score_value)
+    SELECT id,mission_id,1,1000 FROM competition_rooms`).run();
+}
+
 function migrateAuthenticationSchema() {
   const userColumns = db.prepare('PRAGMA table_info(users)').all() as unknown as TableColumn[];
   const hasColumn = (name: string) => userColumns.some((column) => column.name === name);
@@ -246,6 +385,10 @@ function migrateAuthenticationSchema() {
   }
   if (!hasColumn('last_activity')) {
     db.exec('ALTER TABLE users ADD COLUMN last_activity TEXT');
+  }
+  if (!hasColumn('supabase_user_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN supabase_user_id TEXT');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_supabase_user_id ON users(supabase_user_id)');
   }
 
   db.exec(`
@@ -296,6 +439,9 @@ function ensureDevelopmentAdmin() {
 }
 
 export function initDatabase() {
+  // The PostgreSQL worker applies supabase/schema.sql and imports the bundled
+  // SQLite seed data on first connection. SQLite keeps the legacy migrations.
+  if (usesPostgres) return;
   // Create tables
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -333,6 +479,30 @@ export function initDatabase() {
       target_flag TEXT NOT NULL,
       topology_json TEXT NOT NULL,
       checklists_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS variants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mission_id INTEGER NOT NULL REFERENCES missions(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      scenario_text TEXT NOT NULL DEFAULT '',
+      flag_hash TEXT NOT NULL,
+      topology_json TEXT NOT NULL DEFAULT '{}',
+      checklists_json TEXT NOT NULL DEFAULT '[]',
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (mission_id, name)
+    );
+
+    CREATE TABLE IF NOT EXISTS flags (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mission_id INTEGER NOT NULL REFERENCES missions(id) ON DELETE CASCADE,
+      variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
+      submitted_flag_hash TEXT NOT NULL,
+      is_correct INTEGER NOT NULL CHECK (is_correct IN (0, 1)),
+      submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
     CREATE TABLE IF NOT EXISTS mission_tasks (
@@ -374,6 +544,18 @@ export function initDatabase() {
       xp_earned INTEGER DEFAULT 0,
       completed_at TEXT,
       UNIQUE(user_id, mission_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS learning_module_progress (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      module_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'not_started',
+      progress_percent INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT,
+      updated_at TEXT NOT NULL,
+      UNIQUE(user_id, module_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS user_answers (
@@ -456,6 +638,8 @@ export function initDatabase() {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     );
 
+    CREATE VIEW IF NOT EXISTS logs AS SELECT * FROM activity_logs;
+
     CREATE TABLE IF NOT EXISTS password_reset_tokens (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
@@ -473,6 +657,9 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_activity_logs_created ON activity_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_activity_logs_user ON activity_logs(user_id);
     CREATE INDEX IF NOT EXISTS idx_activity_logs_event ON activity_logs(event_type);
+    CREATE INDEX IF NOT EXISTS idx_variants_mission_active ON variants(mission_id, is_active);
+    CREATE INDEX IF NOT EXISTS idx_flags_user_submitted ON flags(user_id, submitted_at);
+    CREATE INDEX IF NOT EXISTS idx_flags_mission_submitted ON flags(mission_id, submitted_at);
     CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id);
     CREATE INDEX IF NOT EXISTS idx_password_reset_expiry ON password_reset_tokens(expires_at);
   `);
@@ -482,6 +669,7 @@ export function initDatabase() {
   migratePacketTracerLabSchema();
   migrateLearningPathAndAchievementSchema();
   migrateAssessmentManagementSchema();
+  migrateCompetitionSchema();
 
   // Seed default missions if empty
   const missionCount = db.prepare('SELECT COUNT(*) as count FROM missions').get() as { count: number };
@@ -554,7 +742,7 @@ export function initDatabase() {
 function seedMissions() {
   const missionsData = [
     {
-      title: 'Mission 01 — Disconnected Physical Link',
+      title: canonicalMissionTitles[1],
       description: 'A workstation in Accounting has lost all access to the local switch after office desks were moved.',
       difficulty: 'Easy',
       xp_reward: 100,
@@ -622,7 +810,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 02 — Subnet Mismatch & Rogue IP',
+      title: canonicalMissionTitles[2],
       description: 'A contractor statically set their laptop IP address into an incorrect network range, preventing default gateway ARP.',
       difficulty: 'Easy',
       xp_reward: 120,
@@ -676,7 +864,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 03 — Incorrect Subnet Mask Isolation',
+      title: canonicalMissionTitles[3],
       description: 'Accounting PCs cannot reach the payroll server because a /26 mask isolates addresses in the same classful block.',
       difficulty: 'Easy',
       xp_reward: 130,
@@ -730,7 +918,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 04 — The Missing Default Gateway',
+      title: canonicalMissionTitles[4],
       description: 'Accounting users report they cannot reach external branches or the cloud portal. Internal intranet ping works fine.',
       difficulty: 'Easy',
       xp_reward: 150,
@@ -786,7 +974,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 05 — Administratively Shutdown Switch Port',
+      title: canonicalMissionTitles[5],
       description: 'A critical network printer in Marketing suddenly disappeared from the network after night-time maintenance.',
       difficulty: 'Medium',
       xp_reward: 175,
@@ -850,7 +1038,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 06 — VLAN Membership Isolation',
+      title: canonicalMissionTitles[6],
       description: 'A new developer PC was patched into the switch but cannot reach internal services due to improper VLAN access mapping.',
       difficulty: 'Medium',
       xp_reward: 200,
@@ -904,7 +1092,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 07 — 802.1Q Trunk Misconfiguration',
+      title: canonicalMissionTitles[7],
       description: 'Inter-switch trunking dropped traffic for the Voice and Operations VLAN due to a missing allowed list entry.',
       difficulty: 'Medium',
       xp_reward: 220,
@@ -958,7 +1146,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 08 — Missing Static Route',
+      title: canonicalMissionTitles[8],
       description: 'Branch router cannot reach Headquarters database because the routing table has no route for the 172.16.0.0/16 prefix.',
       difficulty: 'Medium',
       xp_reward: 250,
@@ -1012,7 +1200,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 09 — OSPF Neighbor Adjacency Failure',
+      title: canonicalMissionTitles[9],
       description: 'Two core routers refuse to form an OSPF adjacency because of an Area ID mismatch on the point-to-point link.',
       difficulty: 'Hard',
       xp_reward: 280,
@@ -1066,7 +1254,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 10 — DHCP Pool Exhaustion & Relay',
+      title: canonicalMissionTitles[10],
       description: 'Laptops connecting to Wi-Fi obtain 169.254.x.x APIPA addresses because the DHCP helper address is missing on the subinterface.',
       difficulty: 'Hard',
       xp_reward: 300,
@@ -1120,7 +1308,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 11 — Internal Domain DNS Resolution Failure',
+      title: canonicalMissionTitles[11],
       description: 'Workstations can ping the public internet by IP, but web browsers cannot resolve internal company domain names.',
       difficulty: 'Medium',
       xp_reward: 220,
@@ -1174,7 +1362,7 @@ function seedMissions() {
       ]
     },
     {
-      title: 'Mission 12 — The Enterprise Network Meltdown',
+      title: canonicalMissionTitles[12],
       description: 'Capstone multi-layer disaster combining an incorrect gateway, an ACL blocking ICMP/HTTP, and native VLAN mismatch.',
       difficulty: 'Hard',
       xp_reward: 350,

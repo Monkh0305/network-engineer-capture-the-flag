@@ -30,7 +30,11 @@ export default defineConfig(() => {
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      watch: process.env.DISABLE_HMR === 'true' ? null : {
+        // Browser profiles and preview artifacts write cache/session files continuously.
+        // They live in the workspace during automated visual checks but are not app source.
+        ignored: ['**/.chrome-*/**', '**/.codex-preview/**'],
+      },
     },
   };
 });

@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { Lightbulb, AlertTriangle, Lock, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
+import { Lightbulb, AlertTriangle, Lock, CheckCircle2, ChevronDown, ChevronUp, Sparkles, Send } from 'lucide-react';
 import { Hint } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
+import { api } from '../../services/api';
 
 interface HintSystemProps {
+  missionId: number;
   hints: Hint[];
   maxReward: number;
   onUnlockHint: (hintId: number) => Promise<void>;
 }
 
 export const HintSystem: React.FC<HintSystemProps> = ({
+  missionId,
   hints,
   maxReward,
   onUnlockHint
@@ -18,6 +21,11 @@ export const HintSystem: React.FC<HintSystemProps> = ({
   const [confirmingHint, setConfirmingHint] = useState<Hint | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
+  const [aiQuestion, setAiQuestion] = useState('');
+  const [aiAnswer, setAiAnswer] = useState('');
+  const [aiError, setAiError] = useState('');
+  const [askingAi, setAskingAi] = useState(false);
 
   const totalPenalty = hints
     .filter(h => h.is_unlocked === 1)
@@ -33,6 +41,29 @@ export const HintSystem: React.FC<HintSystemProps> = ({
       setConfirmingHint(null);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const checkAiStatus = async () => {
+    if (aiEnabled !== null) return;
+    try {
+      setAiEnabled((await api.getAiTutorStatus()).enabled);
+    } catch {
+      setAiEnabled(false);
+    }
+  };
+
+  const askAi = async () => {
+    if (aiQuestion.trim().length < 3 || askingAi) return;
+    setAskingAi(true);
+    setAiError('');
+    try {
+      const result = await api.askAiTutor(missionId, aiQuestion.trim(), language);
+      setAiAnswer(result.answer);
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : 'AI tutor request failed');
+    } finally {
+      setAskingAi(false);
     }
   };
 
@@ -62,7 +93,7 @@ export const HintSystem: React.FC<HintSystemProps> = ({
             )}
           </div>
           <button
-            onClick={() => setIsOpen(!isOpen)}
+            onClick={() => { setIsOpen(!isOpen); void checkAiStatus(); }}
             className="p-1.5 rounded hover:bg-[#161F29] text-[#8D9BA8] hover:text-[#F4F6F8] transition-colors"
           >
             {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -122,6 +153,36 @@ export const HintSystem: React.FC<HintSystemProps> = ({
               </div>
             );
           })}
+
+          {aiEnabled && (
+            <div className="rounded-lg border border-[#00C2FF]/30 bg-[#00C2FF]/5 p-3">
+              <div className="mb-2 flex items-center gap-2 text-xs font-bold text-[#7DD3FC]">
+                <Sparkles className="h-4 w-4" />
+                {language === 'th' ? 'ผู้ช่วยวิเคราะห์ด้วย Gemini' : 'Gemini troubleshooting tutor'}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={aiQuestion}
+                  onChange={(event) => setAiQuestion(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') void askAi(); }}
+                  maxLength={800}
+                  placeholder={language === 'th' ? 'ถามแนวทางตรวจสอบ โดยระบบจะไม่เปิดเผย Flag' : 'Ask for a diagnostic direction without revealing the flag'}
+                  className="min-w-0 flex-1 rounded-md border border-[#263241] bg-[#0B0F14] px-3 py-2 text-xs text-[#F4F6F8] outline-none focus:border-[#00C2FF]"
+                />
+                <button
+                  type="button"
+                  onClick={() => void askAi()}
+                  disabled={askingAi || aiQuestion.trim().length < 3}
+                  className="rounded-md bg-[#00C2FF] px-3 text-[#071018] disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label={language === 'th' ? 'ส่งคำถาม' : 'Send question'}
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+              {aiAnswer && <p className="mt-3 whitespace-pre-wrap text-xs leading-relaxed text-[#D9E4EE]">{aiAnswer}</p>}
+              {aiError && <p className="mt-2 text-xs text-[#FF7A7A]">{aiError}</p>}
+            </div>
+          )}
         </div>
       )}
 

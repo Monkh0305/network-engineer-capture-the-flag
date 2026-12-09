@@ -23,7 +23,7 @@ export const AdminActivityChart: React.FC<AdminActivityChartProps> = ({ data, la
 
   return (
     <div>
-      <div className="relative mt-5 overflow-hidden rounded-2xl border border-slate-700/60 bg-[#080D18]/75 px-2 pb-2 pt-4 sm:px-4">
+      <div className="admin-chart relative mt-5 overflow-hidden rounded-2xl border px-2 pb-2 pt-4 sm:px-4">
         <svg className="h-auto min-h-48 w-full" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={language === 'th' ? 'แนวโน้มกิจกรรมผู้ใช้ 7 วันล่าสุด' : 'User activity trend over the last 7 days'}>
           <title>{language === 'th' ? 'แนวโน้มกิจกรรมผู้ใช้' : 'User activity trend'}</title>
           <defs>
@@ -34,14 +34,14 @@ export const AdminActivityChart: React.FC<AdminActivityChartProps> = ({ data, la
           </defs>
           {[0, 1, 2, 3].map((row) => {
             const y = insetY + row * ((height - insetY * 2) / 3);
-            return <line key={row} x1={insetX} x2={width - insetX} y1={y} y2={y} stroke="#334155" strokeWidth="1" strokeDasharray="4 8" opacity="0.55" />;
+            return <line key={row} className="admin-chart-grid" x1={insetX} x2={width - insetX} y1={y} y2={y} strokeWidth="1" strokeDasharray="4 8" opacity="0.55" />;
           })}
           <polygon points={areaPoints} fill={`url(#${gradientId})`} />
           <polyline points={linePoints} fill="none" stroke="#22D3EE" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
           {points.map((point) => (
             <g key={point.date}>
               <circle cx={point.x} cy={point.y} r="8" fill="#22D3EE" opacity="0.12" />
-              <circle cx={point.x} cy={point.y} r="4" fill="#0B1220" stroke="#67E8F9" strokeWidth="2.5" />
+              <circle className="admin-chart-point" cx={point.x} cy={point.y} r="4" stroke="#67E8F9" strokeWidth="2.5" />
             </g>
           ))}
         </svg>
@@ -49,10 +49,10 @@ export const AdminActivityChart: React.FC<AdminActivityChartProps> = ({ data, la
       <div className="mt-3 grid grid-cols-7 gap-1 text-center">
         {data.map((item) => (
           <div key={item.date} className="min-w-0">
-            <p className="text-[10px] font-bold uppercase text-slate-500 sm:text-xs">
+            <p className="admin-chart-label text-[10px] font-bold uppercase sm:text-xs">
               {new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-US', { weekday: 'short' }).format(new Date(`${item.date}T12:00:00`))}
             </p>
-            <p className="mt-1 font-mono text-xs font-bold text-cyan-300 sm:text-sm">{item.events}</p>
+            <p className="admin-chart-value mt-1 font-mono text-xs font-bold sm:text-sm">{item.events}</p>
           </div>
         ))}
       </div>

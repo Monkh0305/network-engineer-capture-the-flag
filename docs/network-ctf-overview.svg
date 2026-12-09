@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1220" viewBox="0 0 1600 1220">
+<defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0 0L9 4.5L0 9" fill="#42688c"/></marker><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#eaf6ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="navy" x2="1" y2="0"><stop stop-color="#033769"/><stop offset="1" stop-color="#087dd1"/></linearGradient><filter id="shadow" x="-15%" y="-15%" width="135%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#164f83" flood-opacity=".13"/></filter></defs>
+<style>text{font-family:'Leelawadee UI',Tahoma,sans-serif;fill:#17345a}.title{font-size:33px;font-weight:bold}.head{font-size:23px;font-weight:bold}.body{font-size:20px}.small{font-size:17px}.white{fill:white;font-weight:bold;font-size:23px}</style>
+<rect width="1600" height="1220" fill="url(#bg)"/>
+<circle cx="1480" cy="90" r="240" fill="#cdeeff" opacity=".3"/><circle cx="30" cy="1090" r="220" fill="#e0f2fe" opacity=".4"/>
+<text x="800" y="48" text-anchor="middle" class="title">Network CTF System Workflow</text>
+<text x="800" y="82" text-anchor="middle" class="body">ภาพรวมระบบ • User / Admin • การตรวจ Flag และคะแนน • Google Login</text>
+<rect x="35" y="130" width="250" height="220" rx="14" fill="white" stroke="#0076c9" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M49 130H271Q285 130 285 144V179H35V144Q35 130 49 130" fill="url(#navy)"/>
+<g transform="translate(50 140) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="9" r="6" fill="currentColor" stroke="none"/><path d="M5 29v-5c0-10 22-10 22 0v5Z" fill="currentColor" stroke="none"/></g>
+<text x="88" y="163" class="white">ผู้เล่น (User)</text>
+<text x="53" y="210" class="body">เข้าสู่ระบบ / Google</text>
+<text x="53" y="241" class="body">เรียนรู้และเลือกโจทย์</text>
+<text x="53" y="272" class="body">แก้ Lab และส่ง Flag</text>
+<text x="53" y="303" class="body">แข่งขัน / ดูผลอันดับ</text>
+<rect x="35" y="390" width="250" height="225" rx="14" fill="white" stroke="#0076c9" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M49 390H271Q285 390 285 404V439H35V404Q35 390 49 390" fill="url(#navy)"/>
+<g transform="translate(50 400) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2L29 7v10c0 8-13 14-13 14S3 25 3 17V7Z"/><path d="m9 16 5 5 10-11"/></g>
+<text x="88" y="423" class="white">ผู้ดูแล (Admin)</text>
+<text x="53" y="470" class="body">จัดการผู้ใช้และสิทธิ์</text>
+<text x="53" y="501" class="body">สร้างและเผยแพร่โจทย์</text>
+<text x="53" y="532" class="body">กำหนด Flag / คำใบ้</text>
+<text x="53" y="563" class="body">ติดตามผลและรายงาน</text>
+<rect x="35" y="665" width="370" height="180" rx="14" fill="white" stroke="#0076c9" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M49 665H391Q405 665 405 679V714H35V679Q35 665 49 665" fill="url(#navy)"/>
+<g transform="translate(50 675) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="1" width="12" height="8" rx="2"/><path d="M16 9v9M5 18h22M5 18v5M27 18v5"/><rect x="0" y="23" width="10" height="8" rx="2"/><rect x="22" y="23" width="10" height="8" rx="2"/></g>
+<text x="88" y="698" class="white">Cisco Packet Tracer</text>
+<text x="53" y="745" class="body">เปิดไฟล์ Lab บนเครื่องผู้เล่น</text>
+<text x="53" y="776" class="body">วิเคราะห์ / แก้ปัญหาเครือข่าย</text>
+<text x="53" y="807" class="body">ทดสอบแล้วกลับมาส่ง Flag</text>
+<rect x="455" y="125" width="665" height="565" rx="14" fill="white" stroke="#064b83" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M469 125H1106Q1120 125 1120 139V174H455V139Q455 125 469 125" fill="url(#navy)"/>
+<g transform="translate(470 135) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="1" width="12" height="8" rx="2"/><path d="M16 9v9M5 18h22M5 18v5M27 18v5"/><rect x="0" y="23" width="10" height="8" rx="2"/><rect x="22" y="23" width="10" height="8" rx="2"/></g>
+<text x="508" y="158" class="white">Web Application • Hosted on Netlify</text>
+<rect x="475" y="195" width="260" height="450" rx="14" fill="white" stroke="#158bcf" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M489 195H721Q735 195 735 209V244H475V209Q475 195 489 195" fill="url(#navy)"/>
+<g transform="translate(490 205) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7C10 2 2 4 2 4v23s8-2 14 3c6-5 14-3 14-3V4s-8-2-14 3Z M16 7v23"/></g>
+<text x="528" y="228" class="white">Frontend</text>
+<rect x="485" y="256" width="240" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(493 262) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7C10 2 2 4 2 4v23s8-2 14 3c6-5 14-3 14-3V4s-8-2-14 3Z M16 7v23"/></g>
+<text x="518" y="281" class="small">Learning / Dashboard</text>
+<rect x="485" y="299" width="240" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(493 305) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 31V2c8-7 15 7 24 0v16c-9 7-16-7-24 0"/></g>
+<text x="518" y="324" class="small">CTF Mission Room</text>
+<rect x="485" y="342" width="240" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(493 348) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="1" width="12" height="8" rx="2"/><path d="M16 9v9M5 18h22M5 18v5M27 18v5"/><rect x="0" y="23" width="10" height="8" rx="2"/><rect x="22" y="23" width="10" height="8" rx="2"/></g>
+<text x="518" y="367" class="small">Topology / Lab Download</text>
+<rect x="485" y="385" width="240" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(493 391) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 31V2c8-7 15 7 24 0v16c-9 7-16-7-24 0"/></g>
+<text x="518" y="410" class="small">Questions / Hints / Flag</text>
+<rect x="485" y="428" width="240" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(493 434) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="9" r="6" fill="currentColor" stroke="none"/><path d="M5 29v-5c0-10 22-10 22 0v5Z" fill="currentColor" stroke="none"/></g>
+<text x="518" y="453" class="small">Competition Room</text>
+<rect x="485" y="471" width="240" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(493 477) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h16v12c0 12-16 12-16 0ZM8 6H2v6c0 5 6 6 8 6m14-12h6v6c0 5-6 6-8 6M16 23v7m-8 0h16"/></g>
+<text x="518" y="496" class="small">Leaderboard / Profile</text>
+<rect x="485" y="514" width="240" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(493 520) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 8-8 8 8 8m14-16 8 8-8 8M19 3l-6 26"/></g>
+<text x="518" y="539" class="small">React + TypeScript</text>
+<rect x="485" y="557" width="240" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(493 563) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 8-8 8 8 8m14-16 8 8-8 8M19 3l-6 26"/></g>
+<text x="518" y="582" class="small">Tailwind CSS</text>
+<rect x="865" y="195" width="235" height="450" rx="14" fill="white" stroke="#158bcf" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M879 195H1086Q1100 195 1100 209V244H865V209Q865 195 879 195" fill="url(#navy)"/>
+<g transform="translate(880 205) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 8-8 8 8 8m14-16 8 8-8 8M19 3l-6 26"/></g>
+<text x="918" y="228" class="white">Backend / API</text>
+<rect x="875" y="256" width="215" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(883 262) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7C10 2 2 4 2 4v23s8-2 14 3c6-5 14-3 14-3V4s-8-2-14 3Z M16 7v23"/></g>
+<text x="908" y="281" class="small">Authentication</text>
+<rect x="875" y="299" width="215" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(883 305) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 31V2c8-7 15 7 24 0v16c-9 7-16-7-24 0"/></g>
+<text x="908" y="324" class="small">Mission Management</text>
+<rect x="875" y="342" width="215" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(883 348) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="1" width="12" height="8" rx="2"/><path d="M16 9v9M5 18h22M5 18v5M27 18v5"/><rect x="0" y="23" width="10" height="8" rx="2"/><rect x="22" y="23" width="10" height="8" rx="2"/></g>
+<text x="908" y="367" class="small">Flag Verification</text>
+<rect x="875" y="385" width="215" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(883 391) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 31V2c8-7 15 7 24 0v16c-9 7-16-7-24 0"/></g>
+<text x="908" y="410" class="small">XP / Coins / Scoring</text>
+<rect x="875" y="428" width="215" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(883 434) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="9" r="6" fill="currentColor" stroke="none"/><path d="M5 29v-5c0-10 22-10 22 0v5Z" fill="currentColor" stroke="none"/></g>
+<text x="908" y="453" class="small">Competition Logic</text>
+<rect x="875" y="471" width="215" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(883 477) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h16v12c0 12-16 12-16 0ZM8 6H2v6c0 5 6 6 8 6m14-12h6v6c0 5-6 6-8 6M16 23v7m-8 0h16"/></g>
+<text x="908" y="496" class="small">Admin / Reports</text>
+<rect x="875" y="514" width="215" height="37" rx="7" fill="#edf7ff"/>
+<g transform="translate(883 520) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 8-8 8 8 8m14-16 8 8-8 8M19 3l-6 26"/></g>
+<text x="908" y="539" class="small">Node.js + Express</text>
+<rect x="875" y="557" width="215" height="37" rx="7" fill="#f8fbfe"/>
+<g transform="translate(883 563) scale(0.54)" fill="none" stroke="#0785d0" color="#0785d0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 8-8 8 8 8m14-16 8 8-8 8M19 3l-6 26"/></g>
+<text x="908" y="582" class="small">Netlify Functions</text>
+<polyline points="738,387 859,387" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="755" y="369" class="small">REST API</text>
+<text x="751" y="423" class="small">HTTPS (TLS)</text>
+<polyline points="285,243 449,243" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="298" y="208" class="small">เข้าสู่ระบบ / เล่น CTF</text>
+<polyline points="285,503 449,503" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="320" y="480" class="small">จัดการระบบ</text>
+<polyline points="35,300 15,300 15,640 205,640 205,659" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<polyline points="405,752 430,752 430,665 449,665" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="308" y="650" class="small">คำตอบ / Flag</text>
+<rect x="1240" y="125" width="325" height="445" rx="14" fill="white" stroke="#064b83" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M1254 125H1551Q1565 125 1565 139V174H1240V139Q1240 125 1254 125" fill="url(#navy)"/>
+<g transform="translate(1255 135) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="16" cy="6" rx="14" ry="5"/><path d="M2 6v20c0 7 28 7 28 0V6M2 16c0 7 28 7 28 0"/></g>
+<text x="1293" y="158" class="white">Supabase</text>
+<text x="1258" y="205" class="body">PostgreSQL Database</text>
+<text x="1258" y="236" class="body">ผู้ใช้ / บทบาท / Session</text>
+<text x="1258" y="267" class="body">Mission / Questions / Hints</text>
+<text x="1258" y="298" class="body">Flag / Progress / Rewards</text>
+<text x="1258" y="329" class="body">Competition / Scores</text>
+<text x="1258" y="360" class="body">Activity / Assessment</text>
+<text x="1258" y="422" class="body">Authentication</text>
+<text x="1258" y="453" class="body">อีเมลและ Google OAuth</text>
+<polyline points="1120,360 1233,360" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="1135" y="332" class="small">อ่าน / บันทึก</text>
+<text x="1140" y="397" class="small">ข้อมูล</text>
+<rect x="1240" y="600" width="325" height="220" rx="14" fill="white" stroke="#1678c6" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M1254 600H1551Q1565 600 1565 614V649H1240V614Q1240 600 1254 600" fill="url(#navy)"/>
+<g transform="translate(1255 610) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M28 8A14 14 0 1 0 29 20H16"/></g>
+<text x="1293" y="633" class="white">Google Login</text>
+<text x="1258" y="680" class="body">เข้าสู่ระบบด้วยบัญชี Google</text>
+<text x="1258" y="711" class="body">OAuth ผ่าน Supabase Auth</text>
+<text x="1258" y="742" class="body">กลับสู่เว็บผ่าน Callback</text>
+<text x="1258" y="773" class="body">สร้าง Session ของระบบ</text>
+<polyline points="1395,600 1395,577" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="1420" y="592" class="small">OAuth</text>
+<polyline points="1240,748 1150,748 1150,665 1125,665" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)" stroke-dasharray="7 5"/>
+<rect x="455" y="720" width="665" height="125" rx="14" fill="white" stroke="#dc4662" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M469 720H1106Q1120 720 1120 734V769H455V734Q455 720 469 720" fill="#dc4662"/>
+<g transform="translate(470 730) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2L29 7v10c0 8-13 14-13 14S3 25 3 17V7Z"/><path d="m9 16 5 5 10-11"/></g>
+<text x="508" y="753" class="white">Authentication &amp; Access</text>
+<text x="473" y="800" class="body">Session Cookie: HttpOnly / Secure ใน production</text>
+<text x="473" y="831" class="body">ตรวจ Role ที่ API • รหัสผ่าน local ใช้ scrypt + salt</text>
+<rect x="35" y="885" width="1530" height="205" rx="14" fill="white" stroke="#064b83" stroke-width="1.5" filter="url(#shadow)"/>
+<path d="M49 885H1551Q1565 885 1565 899V934H35V899Q35 885 49 885" fill="url(#navy)"/>
+<g transform="translate(50 895) scale(0.86)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 31V2c8-7 15 7 24 0v16c-9 7-16-7-24 0"/></g>
+<text x="88" y="918" class="white">เส้นทางหลักของผู้เล่น CTF</text>
+<rect x="55" y="950" width="280" height="119" rx="12" fill="#e8f4fc"/>
+<circle cx="89" cy="976" r="21" fill="#087ac9"/>
+<g transform="translate(76 963) scale(0.8)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="9" r="6" fill="currentColor" stroke="none"/><path d="M5 29v-5c0-10 22-10 22 0v5Z" fill="currentColor" stroke="none"/></g>
+<text x="120" y="984" class="small">1  Login</text>
+<text x="68" y="1020" class="body">อีเมล / รหัสผ่าน</text>
+<text x="68" y="1049" class="body">หรือ Google Login</text>
+<polyline points="335,1007 354,1007" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="357" y="950" width="280" height="119" rx="12" fill="#e8f4fc"/>
+<circle cx="391" cy="976" r="21" fill="#087ac9"/>
+<g transform="translate(378 963) scale(0.8)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 31V2c8-7 15 7 24 0v16c-9 7-16-7-24 0"/></g>
+<text x="422" y="984" class="small">2  เลือก Mission</text>
+<text x="370" y="1020" class="body">อ่านสถานการณ์</text>
+<text x="370" y="1049" class="body">ดู Topology / Lab</text>
+<polyline points="637,1007 656,1007" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="659" y="950" width="280" height="119" rx="12" fill="#e8f4fc"/>
+<circle cx="693" cy="976" r="21" fill="#087ac9"/>
+<g transform="translate(680 963) scale(0.8)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="1" width="12" height="8" rx="2"/><path d="M16 9v9M5 18h22M5 18v5M27 18v5"/><rect x="0" y="23" width="10" height="8" rx="2"/><rect x="22" y="23" width="10" height="8" rx="2"/></g>
+<text x="724" y="984" class="small">3  เปิด Packet Tracer</text>
+<text x="672" y="1020" class="body">วิเคราะห์เครือข่าย</text>
+<text x="672" y="1049" class="body">แก้ไขและทดสอบ</text>
+<polyline points="939,1007 958,1007" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="961" y="950" width="280" height="119" rx="12" fill="#e8f4fc"/>
+<circle cx="995" cy="976" r="21" fill="#087ac9"/>
+<g transform="translate(982 963) scale(0.8)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 31V2c8-7 15 7 24 0v16c-9 7-16-7-24 0"/></g>
+<text x="1026" y="984" class="small">4  ส่งคำตอบ / Flag</text>
+<text x="974" y="1020" class="body">ฝึก: ตอบถูกครบก่อน</text>
+<text x="974" y="1049" class="body">API ตรวจ Flag</text>
+<polyline points="1241,1007 1260,1007" fill="none" stroke="#42688c" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="1263" y="950" width="280" height="119" rx="12" fill="#e8f4fc"/>
+<circle cx="1297" cy="976" r="21" fill="#087ac9"/>
+<g transform="translate(1284 963) scale(0.8)" fill="none" stroke="white" color="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h16v12c0 12-16 12-16 0ZM8 6H2v6c0 5 6 6 8 6m14-12h6v6c0 5-6 6-8 6M16 23v7m-8 0h16"/></g>
+<text x="1328" y="984" class="small">5  รับผล / คะแนน</text>
+<text x="1276" y="1020" class="body">บันทึก Progress</text>
+<text x="1276" y="1049" class="body">XP / อันดับแข่งขัน</text>
+<text x="50" y="1125" class="small">ฝึก CTF: Flag ผิด → กลับไปวิเคราะห์ • ใช้คำใบ้ลด XP • ผ่านแล้วรับรางวัลและปลดล็อก Mission ถัดไป</text>
+<text x="50" y="1158" class="small">แข่งขัน: Lobby → Countdown → แก้โจทย์ / ส่ง Flag → คะแนนโจทย์ + โบนัสเวลา − คำใบ้ → ห้องจบจึงเปิดผลอันดับ</text>
+<text x="50" y="1191" class="small">ไฟล์ Lab ที่อัปโหลดบน Netlify ยังใช้พื้นที่ชั่วคราว • ระบบตรวจคำตอบและ Flag; การแก้ Lab ทำใน Packet Tracer บนเครื่องผู้เล่น</text>
+</svg>

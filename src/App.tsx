@@ -13,28 +13,27 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LearningPathPage } from './pages/LearningPathPage';
 import { MissionsListPage } from './pages/MissionsListPage';
+import { LearningModulePage } from './pages/LearningModulePage';
 import { MissionRoomPage } from './pages/MissionRoomPage';
-import { PacketTracerLabsPage } from './pages/PacketTracerLabsPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { AchievementsPage } from './pages/AchievementsPage';
 import { ProfilePage } from './pages/ProfilePage';
-import { AssessmentPage } from './pages/AssessmentPage';
 import { AccessDeniedPage } from './pages/AccessDeniedPage';
 import { AdminShell } from './components/admin/AdminShell';
 import { LearningActivityTracker } from './components/learning/LearningActivityTracker';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { GoogleAuthCallbackPage } from './pages/GoogleAuthCallbackPage';
+import { supabase } from './services/supabase';
 
 type Theme = 'light' | 'dark';
 
 const tabPaths: Record<string, string> = {
   dashboard: '/dashboard',
-  'learning-path': '/learning-paths',
+  'learning-path': '/competition',
   missions: '/missions',
-  'packet-tracer': '/packet-tracer',
   leaderboard: '/leaderboard',
   achievements: '/achievements',
   profile: '/profile',
-  assessment: '/assessment',
   admin: '/admin',
 };
 
@@ -42,12 +41,10 @@ function getCurrentTab(pathname: string): string {
   // The mission detail page belongs to the Missions top-level navigation item.
   // Returning a separate `mission-room` id leaves every TopNav item inactive.
   if (pathname.startsWith('/missions')) return 'missions';
-  if (pathname.startsWith('/learning-paths')) return 'learning-path';
-  if (pathname.startsWith('/packet-tracer')) return 'packet-tracer';
+  if (pathname.startsWith('/competition')) return 'learning-path';
   if (pathname.startsWith('/leaderboard')) return 'leaderboard';
   if (pathname.startsWith('/achievements')) return 'achievements';
   if (pathname.startsWith('/profile')) return 'profile';
-  if (pathname.startsWith('/assessment')) return 'assessment';
   return 'dashboard';
 }
 
@@ -78,25 +75,17 @@ interface UserShellProps {
   user: User;
   onUserUpdated: (user: User) => void;
   onLogout: () => Promise<void>;
+  theme: Theme;
+  onToggleTheme: () => void;
 }
 
-const UserShell: React.FC<UserShellProps> = ({ user, onUserUpdated, onLogout }) => {
+const UserShell: React.FC<UserShellProps> = ({ user, onUserUpdated, onLogout, theme, onToggleTheme }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchQuery, setSearchQuery] = useState('');
-  const [theme, setTheme] = useState<Theme>(() => {
-    if (typeof window === 'undefined') return 'light';
-    return window.localStorage.getItem('network-ctf-theme') === 'dark' ? 'dark' : 'light';
-  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [routeLeaving, setRouteLeaving] = useState(false);
   const navigationTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    window.localStorage.setItem('network-ctf-theme', theme);
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-  }, [theme]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -155,7 +144,7 @@ const UserShell: React.FC<UserShellProps> = ({ user, onUserUpdated, onLogout }) 
         theme={theme}
         onToggleMobileMenu={() => setMobileMenuOpen((open) => !open)}
         onCloseMobileMenu={() => setMobileMenuOpen(false)}
-        onToggleTheme={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
+        onToggleTheme={onToggleTheme}
       />
 
       <div className="min-w-0 pt-20 transition-colors duration-300 lg:pt-24">
@@ -163,14 +152,16 @@ const UserShell: React.FC<UserShellProps> = ({ user, onUserUpdated, onLogout }) 
           <div key={location.pathname} className={routeLeaving ? 'route-page-leaving' : 'route-page-enter'}>
             <Routes location={location}>
               <Route path="/dashboard" element={<DashboardPage user={user} onSelectMission={(id) => navigate(`/missions/${id}`)} onNavigateTab={navigateToTab} />} />
-              <Route path="/learning-paths" element={<LearningPathPage onSelectMission={(id) => navigate(`/missions/${id}`)} />} />
-              <Route path="/missions" element={<MissionsListPage onSelectMission={(id) => navigate(`/missions/${id}`)} searchQuery={searchQuery} />} />
+              <Route path="/competition" element={<LearningPathPage />} />
+              <Route path="/learning-paths" element={<Navigate to="/competition" replace />} />
+              <Route path="/missions" element={<MissionsListPage onSelectModule={(slug) => navigate(slug === 'network-fundamentals' ? `/learning/${slug}` : `/missions/learn/${slug}`)} searchQuery={searchQuery} />} />
+              <Route path="/missions/learn/:slug" element={<LearningModulePage />} />
+              <Route path="/learning/:slug" element={<LearningModulePage />} />
               <Route path="/missions/:missionId" element={<MissionRoute onUserStatsUpdated={refreshUserStats} />} />
-              <Route path="/packet-tracer" element={<PacketTracerLabsPage onSelectMission={(id) => navigate(`/missions/${id}`)} />} />
+              <Route path="/packet-tracer" element={<Navigate to="/missions" replace />} />
               <Route path="/leaderboard" element={<LeaderboardPage currentUser={user} />} />
               <Route path="/achievements" element={<AchievementsPage />} />
-              <Route path="/profile" element={<ProfilePage user={user} onNavigateTab={navigateToTab} />} />
-              <Route path="/assessment" element={<AssessmentPage />} />
+              <Route path="/profile" element={<ProfilePage user={user} />} />
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
@@ -187,6 +178,18 @@ function AppContent() {
   const location = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [theme, setTheme] = useState<Theme>(() => {
+    if (typeof window === 'undefined') return 'light';
+    return window.localStorage.getItem('network-ctf-theme') === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    window.localStorage.setItem('network-ctf-theme', theme);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((current) => (current === 'light' ? 'dark' : 'light'));
 
   useEffect(() => {
     const checkCurrentUser = async () => {
@@ -211,6 +214,11 @@ function AppContent() {
     try {
       await api.logout();
     } finally {
+      try {
+        await supabase?.auth.signOut();
+      } catch {
+        // The app session has already been cleared; do not block local logout.
+      }
       setUser(null);
       navigate('/login', { replace: true });
     }
@@ -239,6 +247,10 @@ function AppContent() {
     return <ResetPasswordPage />;
   }
 
+  if (location.pathname === '/auth/callback') {
+    return <GoogleAuthCallbackPage onLoginSuccess={handleLoginSuccess} />;
+  }
+
   if (location.pathname === '/access-denied') {
     return <AccessDeniedPage isAuthenticated={Boolean(user)} onBack={() => navigate(user ? '/dashboard' : '/login')} />;
   }
@@ -246,12 +258,12 @@ function AppContent() {
   if (location.pathname === '/admin' || location.pathname.startsWith('/admin/')) {
     if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
     if (user.role !== 'admin') return <Navigate to="/access-denied" replace />;
-    return <AdminShell user={user} onSwitchToUser={() => navigate('/dashboard')} onLogout={handleLogout} />;
+    return <AdminShell user={user} theme={theme} onToggleTheme={toggleTheme} onSwitchToUser={() => navigate('/dashboard')} onLogout={handleLogout} />;
   }
 
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
 
-  return <UserShell user={user} onUserUpdated={setUser} onLogout={handleLogout} />;
+  return <UserShell user={user} onUserUpdated={setUser} onLogout={handleLogout} theme={theme} onToggleTheme={toggleTheme} />;
 }
 
 export default function App() {

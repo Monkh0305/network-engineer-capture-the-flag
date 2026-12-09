@@ -1,0 +1,343 @@
+Chapter 4-2: HSRP
+CCNA Routing and Switching
+Scaling Networks
+
+-- 1 of 28 --
+
+2	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+4.3 First Hop Redundancy Protocols
+
+-- 2 of 28 --
+
+3	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Concept of First Hop Redundancy Protocols
+Default Gateway Limitations
+▪ A mechanism is needed to provide alternate
+default gateways in switched networks where
+two or more routers are connected to the
+same VLANs.
+• Note: In the graphic, a multilayer switch is
+acting as the default gateway and used for
+routing.
+• In a switched network, each client receives
+only one default gateway.
+• There is no way to use a secondary gateway,
+even if a second path exists to carry packets
+off the local segment.
+• In the figure, R1 is responsible for routing
+packets from PC1. If R1 becomes unavailable,
+R2 can route packets that would have gone
+through R1.
+• End devices are typically configured with a
+single IP address for a default gateway.
+• If that default gateway IP address cannot be
+reached, the local device is unable to send
+packets off the local network.
+
+-- 3 of 28 --
+
+4	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Concept of First Hop Redundancy Protocols
+Router Redundancy
+▪ To prevent a single point of failure at the default
+gateway, implement a virtual router.
+• Present the illusion of a single router to the hosts
+on the LAN.
+• By sharing an IP address and a MAC address,
+two or more routers can act as a single virtual
+router.
+• IPv4 address of the virtual router is configured as
+the default gateway for the workstations on a
+specific IPv4 segment.
+• ARP resolution returns the MAC address of the
+virtual router.
+• Physical router that forwards traffic is transparent
+to the host devices.
+• A redundancy protocol provides the
+mechanism for determining which router
+should take the active role in forwarding
+traffic.
+• Ability of a network to dynamically recover
+from the failure of a device acting as a default
+gateway is known as first-hop redundancy.
+
+-- 4 of 28 --
+
+5	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Concept of First Hop Redundancy Protocols
+Steps for Router Failover
+▪ When the active router fails, the redundancy
+protocol transitions the standby router to the new
+active router role.
+▪ These are the steps that take place when the
+active router fails:
+1. The standby router stops seeing hello
+messages from the forwarding router.
+2. The standby router assumes the role of the
+forwarding router.
+3. Because the new forwarding router assumes
+both the IPv4 and MAC addresses of the
+virtual router, the host devices see no
+disruption in service.
+
+-- 5 of 28 --
+
+6	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Concept of First Hop Redundancy Protocols
+First Hop Redundancy Protocols
+▪ Hot Standby Router Protocol (HSRP) - A
+Cisco-proprietary FHRP designed to allow for
+transparent failover of a first-hop IPv4 device.
+• Active device is the device that is used for routing
+packets.
+• Standby device is the device that takes over when
+the active device fails.
+• Function of the HSRP standby router is to monitor
+the operational status of the HSRP group and to
+quickly assume packet-forwarding responsibility if the
+active router fails.
+▪ HSRP for IPv6 - Cisco-proprietary FHRP providing
+the same functionality of HSRP, but in an IPv6
+environment.
+
+-- 6 of 28 --
+
+7	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Concept of First Hop Redundancy Protocols
+First Hop Redundancy Protocols (Cont.)
+▪ Virtual Router Redundancy Protocol version 2 -
+A nonproprietary protocol that dynamically assigns
+responsibility for one or more virtual routers to the
+VRRP routers on an IPv4 LAN.
+• One router is elected as the virtual router master,
+with the other routers acting as backups, in case the
+virtual router master fails.
+▪ VRRPv3 - Capability to support IPv4 and IPv6.
+▪ Gateway Load Balancing Protocol (GLBP) -
+Cisco-proprietary FHRP that protects data traffic
+from a failed router or circuit allowing load
+balancing between a group of redundant routers.
+▪ GLBP for IPv6 - Cisco-proprietary FHRP providing
+the same functionality of GLBP.
+
+-- 7 of 28 --
+
+8	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Operations
+HSRP Overview
+▪ One of the routers is selected by HSRP to
+be the active router and default gateway.
+▪ Other router will become the standby router.
+▪ If active router fails, standby assumes the
+role of active router and default gateway.
+▪ Hosts are configured with single default
+gateway VIRTUAL address that is
+recognizable by both the active and standby
+routers.
+
+-- 8 of 28 --
+
+9	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Operations
+HSRP Versions Version 	HSRP V1
+(Default)
+HSRP V2
+Group numbers 	0 to 255 	0 to 4095
+Multicast address 	224.0.0.2 	224.0.0.102 or
+FF02::66
+Virtual MAC
+address
+0000.0C07.AC00 -
+0000.0C07.ACFF
+(last two digits
+group number)
+IPv4
+0000.0C9F.F000
+to
+0000.0C9F.FFFF
+IPv6
+0005.73A0.0000-0
+005.73A0.0FFF
+(last three digits
+group number)
+Support for MD5
+authentication
+No 	Yes
+Note: For our labs, use group number 1.
+
+-- 9 of 28 --
+
+10	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Operations
+HSRP Priority and Preemption
+▪ Role of active and standby routers determined by election process.
+▪ By default, the router with the numerically highest IPv4 address is elected as the active router.
+▪ Control HSRP election with priority and do not use highest address.
+▪ HSRP Priority
+• Used to determine active router.
+• Default HSRP priority is 100.
+• Range is 0 to 255 and router with highest priority will become active.
+• Use the standby priority interface command.
+▪ HSRP Preemption
+• Preemption - ability of HSRP router to trigger the re-election process.
+• To force a new HSRP election process, preemption must be enabled using standby preempt interface.
+• A router that comes online with the a higher priority will become the active router.
+
+-- 10 of 28 --
+
+11	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Operations
+HSRP States and Timers
+• The active and standby HSRP routers send hello packets to the HSRP group multicast address
+every 3 seconds, by default. The standby router will become active if it does not receive a hello
+message from the active router after 10 seconds.
+• You can lower these timer settings to speed up the failover or preemption. However, to avoid
+increased CPU usage and unnecessary standby state changes, do not set the hello timer below 1
+second or the hold timer below 4 seconds.
+
+-- 11 of 28 --
+
+12	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Configuration
+HSRP Configuration Commands
+Step 1. Configure HSRP version 2.
+Step 2. Configure the virtual IP address for the group.
+Step 3. Configure the priority for the desired active router to be greater than 100.
+Step 4. Configure the active router to preempt the standby router in cases where the active router comes
+online after the standby router.
+
+-- 12 of 28 --
+
+13	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Configuration
+HSRP Sample Configuration
+
+-- 13 of 28 --
+
+14	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Configuration
+HSRP Verification
+
+-- 14 of 28 --
+
+15	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Configuration
+HSRP Verification (Cont.)
+
+-- 15 of 28 --
+
+16	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Configuration
+Lab – Configure HSRP
+
+-- 16 of 28 --
+
+17	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+HSRP Failure
+▪ Most issues will arise during one of the following HSRP functions:
+• Failing to successfully elect the active router that controls the virtual IP for the group
+• Failure of the standby router to successfully keep track of the active router
+• Failing to determine when control of the virtual IP for the group should be handed over to another
+router
+• Failure of end devices to successfully configure the virtual IP address as the default gateway
+
+-- 17 of 28 --
+
+18	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+HSRP Debug Commands
+
+-- 18 of 28 --
+
+19	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+HSRP Debug Commands (Cont.)
+
+-- 19 of 28 --
+
+20	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+HSRP Debug Commands (Cont.)
+Use debug standby
+terse to view the HSRP
+events as R1 is powered
+down and R2 assumes
+the role of active HSRP
+router for the
+172.16.10.0/24 network.
+
+-- 20 of 28 --
+
+21	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+HSRP Debug Commands (Cont.)
+Because R1 is configured with
+the standby 1
+preempt command, it initiates
+a coup and assumes the role
+of active router. R2 actively
+listens to hello messages
+during the Speak state until it
+confirms that R1 is the new
+active router and R2 is the
+new standby router.
+
+-- 21 of 28 --
+
+22	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+HSRP Debug Commands (Cont.)
+
+-- 22 of 28 --
+
+23	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+Common HSRP Configuration Issues
+Use the debug commands to detect common configuration issues:
+• HSRP routers are not connected to the same network segment. Although this could be a
+physical layer issue, it could also be a VLAN subinterface configuration issue.
+• HSRP routers are not configured with IPv4 addresses from the same subnet. HSRP hello
+packets are local. They are not routed beyond the network segment. Therefore, a standby
+router would not know when the active router fails.
+• HSRP routers are not configured with the same virtual IPv4 address. The virtual IPv4
+address is the default gateway for end devices.
+• HSRP routers are not configured with the same HSRP group number. This will cause each
+router to assume the active role.
+• End devices are not configured with the correct default gateway address. Although not
+directly related to HSRP, configuring the DHCP server with one of the real IP addresses of
+the HSRP router would mean that end devices would only have connectivity to remote
+networks when that HSRP router is active.
+
+-- 23 of 28 --
+
+24	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+HSRP Troubleshooting
+Troubleshoot HSRP
+
+-- 24 of 28 --
+
+25	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+4.4 Chapter Summary
+
+-- 25 of 28 --
+
+26	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Summary
+Packet Tracer – Skills Integration Challenge
+
+-- 26 of 28 --
+
+27	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ Explain link aggregation operation in a switched LAN environment.
+▪ Implement link aggregation to improve performance on high-traffic switch links.
+▪ Implement HSRP.
+Conclusion
+Chapter 4: EtherChannel and HSRP
+
+-- 27 of 28 --
+
+
+
+-- 28 of 28 --
+

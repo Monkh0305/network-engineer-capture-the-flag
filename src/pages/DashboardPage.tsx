@@ -654,7 +654,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 onClick={() => onNavigateTab('learning-path')}
                 className="px-4 py-2.5 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md transition-all group"
               >
-                <span>{language === 'th' ? 'สำรวจเส้นทางการเรียนรู้' : 'Explore Learning Paths'}</span>
+                <span>{language === 'th' ? 'เข้าสู่เส้นทางการแข่งขัน' : 'Explore Competition Path'}</span>
                 <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
               </button>
             </div>

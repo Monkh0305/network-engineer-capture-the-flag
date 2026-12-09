@@ -1,0 +1,21 @@
+.ctf-hero { position:relative; display:grid; grid-template-columns:minmax(0,1.4fr) minmax(300px,.8fr); align-items:center; gap:3rem; overflow:hidden; border:1px solid #263d52; border-radius:1.5rem; padding:2.5rem 3rem; background:radial-gradient(ellipse at 85% 50%,rgb(8 145 178 / .11),transparent 55%),#0a1826; color:#f8fafc; box-shadow:0 12px 40px rgb(2 12 27 / .1); }
+.ctf-hero::before { display:none; }
+.ctf-hero-copy, .ctf-hero-topology { position:relative; min-width:0; }
+.ctf-hero-eyebrow { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; color:#b7e77b; font:700 .7rem "Fira Code",monospace; letter-spacing:.13em; }
+.ctf-hero-divider { height:12px; width:1px; background:#38536b; margin:0 .15rem; }
+.ctf-hero h1 { margin:1.15rem 0 0; color:#f8fafc; font-size:clamp(2rem,3.4vw,3.2rem); line-height:1.25; font-weight:900; letter-spacing:-.025em; }
+.ctf-hero h1 > span { color:#b7e77b; }
+.ctf-hero-copy > p { max-width:590px; margin:1rem 0 0; color:#bacbd8; font-size:.95rem; line-height:1.85; }
+.ctf-hero-tags { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1.5rem; }
+.ctf-hero-tags span { padding:.35rem .65rem; border:1px solid #2b4155; border-radius:6px; background:rgb(16 36 52 / .7); color:#a8c0d1; font-size:.7rem; line-height:1.6; }
+.ctf-hero-topology { width:100%; max-width:420px; justify-self:end; padding:1.1rem 1.2rem; border:1px solid #294358; border-radius:1.1rem; background:linear-gradient(140deg,rgb(19 43 60 / .9),rgb(9 24 38 / .75)); box-shadow:0 15px 45px rgb(0 0 0 / .15); }
+.ctf-topology-heading { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.75rem; font:700 .65rem "Fira Code",monospace; letter-spacing:.1em; }
+.ctf-topology-heading > span { display:flex; align-items:center; gap:.55rem; color:#8ed9e6; }
+.ctf-topology-heading i { width:6px; height:6px; border-radius:50%; background:#a3d65c; }
+.ctf-topology-heading small { font-size:.6rem; color:#7997ad; }
+.ctf-hero-topology > svg { display:block; width:100%; height:auto; }
+.ctf-topology-links { stroke:url(#ctf-topology-link); stroke-width:2; stroke-linejoin:round; opacity:.75; }
+.ctf-topology-device { fill:#102538; stroke:#335269; }.ctf-topology-core { fill:#103342; stroke:#3399b1; }
+.ctf-topology-label { fill:#e2edf5; font:700 13px "Fira Code",monospace; }.ctf-topology-caption { fill:#8eaebf; font:500 9px "Fira Code",monospace; letter-spacing:1px; }
+@media(max-width:1000px) { .ctf-hero { gap:1.5rem; padding:2rem; grid-template-columns:minmax(0,1fr) 300px; }.ctf-topology-heading { letter-spacing:0; } }
+@media(max-width:760px) { .ctf-hero { grid-template-columns:1fr; padding:1.5rem; }.ctf-hero-topology { display:none; }.ctf-hero h1 { font-size:clamp(1.8rem,6vw,2.5rem); }.ctf-hero-tags { margin-top:1.1rem; } }

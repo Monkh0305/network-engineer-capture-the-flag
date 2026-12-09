@@ -1,0 +1,20 @@
+.learning-mini-quiz { color: var(--ctf-text); }
+.learning-mini-quiz .learning-quiz-question { background: var(--ctf-surface-soft); border: 1px solid var(--ctf-border); }
+.learning-mini-quiz .learning-quiz-question > p:first-child { color: var(--ctf-text); font-weight: 600; line-height: 1.7; }
+.learning-mini-quiz .learning-quiz-choice { min-height: 48px; color: #243b53; background: #fff; border-color: #a8bacb; font-weight: 600; line-height: 1.6; transition: border-color .15s, background .15s; }
+.learning-mini-quiz .learning-quiz-choice:hover { border-color: #0891b2; background: #f0fbff; }
+.learning-mini-quiz .learning-quiz-choice:focus-visible { outline: 2px solid #0891b2; outline-offset: 3px; }
+.learning-mini-quiz .learning-quiz-choice.is-correct { color: #065f46; background: #e5f7ed; border: 2px solid #059669; }
+.learning-mini-quiz .learning-quiz-choice.is-incorrect { color: #9f1239; background: #fff1f2; border: 2px solid #e11d48; }
+.learning-mini-quiz .learning-quiz-explanation { color: #40566b; line-height: 1.8; }
+.learning-mini-quiz .learning-quiz-explanation.is-correct { color: #065f46; }
+.learning-mini-quiz .learning-quiz-explanation.is-incorrect { color: #9f1239; }
+.learning-module-note { color: #155e75; background: #eaf8fc; line-height: 1.8; }
+.theme-dark .learning-mini-quiz .learning-quiz-choice { color: #e2e8f0; background: #122332; border-color: #456075; }
+.theme-dark .learning-mini-quiz .learning-quiz-choice:hover { background: #17384b; border-color: #a3d65c; }
+.theme-dark .learning-mini-quiz .learning-quiz-choice.is-correct { color: #a7f3d0; background: #123c30; border-color: #34d399; }
+.theme-dark .learning-mini-quiz .learning-quiz-choice.is-incorrect { color: #fecdd3; background: #451c2b; border-color: #fb7185; }
+.theme-dark .learning-mini-quiz .learning-quiz-explanation { color: #cbd5e1; }
+.theme-dark .learning-mini-quiz .learning-quiz-explanation.is-correct { color: #a7f3d0; }
+.theme-dark .learning-mini-quiz .learning-quiz-explanation.is-incorrect { color: #fecdd3; }
+.theme-dark .learning-module-note { color: #a5f3fc; background: #103342; }

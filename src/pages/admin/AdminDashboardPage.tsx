@@ -40,15 +40,15 @@ export const AdminDashboardPage: React.FC = () => {
   useEffect(() => { void loadDashboard(); }, []);
 
   if (loading) {
-    return <div className="grid min-h-[55vh] place-items-center"><RefreshCw className="h-8 w-8 animate-spin text-cyan-300" aria-label="Loading" /></div>;
+    return <div className="admin-loading grid min-h-[55vh] place-items-center"><RefreshCw className="h-8 w-8 animate-spin" aria-label="Loading" /></div>;
   }
 
   if (!dashboard || error) {
     return (
-      <section className="rounded-3xl border border-red-400/20 bg-red-400/[0.06] p-8 text-center">
-        <p className="font-bold text-red-200">{language === 'th' ? 'โหลดข้อมูลแดชบอร์ดไม่สำเร็จ' : 'Dashboard could not be loaded'}</p>
-        <p className="mt-2 text-sm text-slate-400">{error}</p>
-        <button type="button" onClick={() => void loadDashboard()} className="mt-5 rounded-xl bg-cyan-400 px-4 py-2 text-sm font-bold text-slate-950">{language === 'th' ? 'ลองอีกครั้ง' : 'Try again'}</button>
+      <section className="admin-error rounded-3xl border p-8 text-center">
+        <p className="font-bold">{language === 'th' ? 'โหลดข้อมูลแดชบอร์ดไม่สำเร็จ' : 'Dashboard could not be loaded'}</p>
+        <p className="mt-2 text-sm">{error}</p>
+        <button type="button" onClick={() => void loadDashboard()} className="mt-5 rounded-xl px-4 py-2 text-sm font-bold">{language === 'th' ? 'ลองอีกครั้ง' : 'Try again'}</button>
       </section>
     );
   }
@@ -82,12 +82,13 @@ export const AdminDashboardPage: React.FC = () => {
     PASSWORD_RESET_COMPLETED: { icon: ShieldCheck, label: th ? 'เปลี่ยน Password สำเร็จ' : 'Password reset completed', color: 'text-emerald-300 bg-emerald-400/10 border-emerald-300/20' },
     PROGRESS_RESET: { icon: BookOpenCheck, label: th ? 'รีเซ็ตความคืบหน้า' : 'Learning progress reset', color: 'text-red-300 bg-red-400/10 border-red-300/20' },
   };
+  const visibleRecentActivity = dashboard.recentActivity.filter((activity) => !['PRETEST_COMPLETED', 'POSTTEST_COMPLETED'].includes(activity.eventType));
 
-  const panel = 'rounded-3xl border border-slate-700/60 bg-slate-900/65 p-5 shadow-2xl backdrop-blur-xl sm:p-6';
+  const panel = 'admin-panel rounded-3xl border p-5 shadow-2xl backdrop-blur-xl sm:p-6';
 
   return (
-    <div className="space-y-6 pb-8">
-      <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-[radial-gradient(circle_at_85%_0%,rgba(34,211,238,0.13),transparent_28rem),linear-gradient(135deg,rgba(30,41,59,0.9),rgba(11,18,32,0.96))] p-6 shadow-2xl sm:p-8">
+    <div className="admin-dashboard space-y-6 pb-8">
+      <section className="admin-hero relative overflow-hidden rounded-3xl border p-6 shadow-2xl sm:p-8">
         <div className="absolute inset-0 opacity-[0.12] [background-image:radial-gradient(#67e8f9_1px,transparent_1px)] [background-size:24px_24px]" />
         <div className="relative flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div>
@@ -108,25 +109,25 @@ export const AdminDashboardPage: React.FC = () => {
             <BarChart3 className="h-6 w-6 text-cyan-300" />
           </div>
           <AdminActivityChart data={dashboard.activityTrend} language={language} />
-          <p className="mt-4 text-xs leading-5 text-slate-500">{th ? 'รวมกิจกรรมจากการสมัคร เข้าใช้งาน ทำแบบประเมิน ใช้คำใบ้ และสำเร็จภารกิจ' : 'Includes registration, account activity, assessments, hints, and mission completions.'}</p>
+          <p className="mt-4 text-xs leading-5 text-slate-500">{th ? 'รวมกิจกรรมจากการสมัคร เข้าใช้งาน ใช้คำใบ้ ดาวน์โหลดแล็บ และสำเร็จภารกิจ' : 'Includes registration, account activity, hints, lab downloads, and mission completions.'}</p>
         </article>
 
         <article className={panel}>
-          <p className="font-mono text-[10px] font-bold tracking-[0.18em] text-violet-300">LEARNING PERFORMANCE</p>
-          <h3 className="mt-1 text-xl font-black text-white">{th ? 'ผลการเรียนรู้' : 'Learning Performance'}</h3>
+          <p className="font-mono text-[10px] font-bold tracking-[0.18em] text-violet-300">LEARNING SUMMARY</p>
+          <h3 className="mt-1 text-xl font-black text-white">{th ? 'สรุปการเรียนรู้' : 'Learning Summary'}</h3>
           <div className="mt-5 space-y-3">
             {[
-              [th ? 'คะแนนก่อนเรียนเฉลี่ย' : 'Average Pre-Test Score', dashboard.learningPerformance.averagePreTestScore, 'text-cyan-300'],
-              [th ? 'คะแนนหลังเรียนเฉลี่ย' : 'Average Post-Test Score', dashboard.learningPerformance.averagePostTestScore, 'text-violet-300'],
-              [th ? 'พัฒนาการเฉลี่ย' : 'Average Improvement', dashboard.learningPerformance.averageImprovement, 'text-emerald-300'],
+              [th ? 'ภารกิจที่สำเร็จ' : 'Mission Completions', dashboard.kpis.totalMissionCompletions.toLocaleString(), 'text-cyan-300'],
+              [th ? 'ธงที่ยึดได้' : 'Flags Captured', dashboard.kpis.totalFlagsCaptured.toLocaleString(), 'text-violet-300'],
+              [th ? 'เวลาเรียนรวม' : 'Total Learning Time', formatLearningTime(dashboard.kpis.totalActiveLearningSeconds, th), 'text-emerald-300'],
             ].map(([label, value, color]) => (
-              <div key={String(label)} className="flex items-center justify-between gap-4 rounded-2xl border border-slate-700/60 bg-slate-950/40 p-4">
+              <div key={String(label)} className="admin-subpanel flex items-center justify-between gap-4 rounded-2xl border p-4">
                 <span className="text-sm font-semibold text-slate-400">{label}</span>
-                <span className={`font-mono text-xl font-black ${color}`}>{percent(value as number | null)}</span>
+                <span className={`font-mono text-xl font-black ${color}`}>{value}</span>
               </div>
             ))}
           </div>
-          <p className="mt-4 text-xs leading-5 text-slate-500">{th ? 'คำนวณจากผลแบบทดสอบล่าสุดของผู้เรียนแต่ละคน เครื่องหมาย — หมายถึงยังไม่มีข้อมูล' : 'Based on each learner’s latest result. — means no data is available.'}</p>
+          <p className="mt-4 text-xs leading-5 text-slate-500">{th ? 'สรุปจากข้อมูลการเรียนรู้และความคืบหน้าที่เกิดขึ้นจริงในระบบ' : 'Summary of live learning activity and progress in the system.'}</p>
         </article>
       </section>
 
@@ -137,7 +138,7 @@ export const AdminDashboardPage: React.FC = () => {
             <Target className="h-6 w-6 text-amber-300" />
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left">
+            <table className="admin-table w-full min-w-[720px] text-left">
               <thead className="bg-slate-950/45 text-[11px] uppercase tracking-wider text-slate-500"><tr><th className="px-6 py-4">{th ? 'ภารกิจ' : 'Mission'}</th><th className="px-4 py-4">{th ? 'อัตราสำเร็จ' : 'Completion Rate'}</th><th className="px-4 py-4">{th ? 'เวลาเฉลี่ย' : 'Average Time'}</th><th className="px-6 py-4">{th ? 'การใช้คำใบ้' : 'Hint Usage'}</th></tr></thead>
               <tbody className="divide-y divide-slate-800">
                 {dashboard.missionPerformance.map((mission) => (
@@ -157,14 +158,14 @@ export const AdminDashboardPage: React.FC = () => {
         <article className={panel}>
           <div className="flex items-center justify-between gap-4"><div><p className="font-mono text-[10px] font-bold tracking-[0.18em] text-emerald-300">RECENT ACTIVITY</p><h3 className="mt-1 text-xl font-black text-white">{th ? 'กิจกรรมล่าสุด' : 'Recent Activity'}</h3></div><ArrowUpRight className="h-5 w-5 text-slate-500" /></div>
           <div className="mt-5 space-y-1">
-            {dashboard.recentActivity.length === 0 && <p className="rounded-2xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-500">{th ? 'ยังไม่มีกิจกรรมในระบบ' : 'No activity yet'}</p>}
-            {dashboard.recentActivity.map((activity) => {
+            {visibleRecentActivity.length === 0 && <p className="rounded-2xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-500">{th ? 'ยังไม่มีกิจกรรมในระบบ' : 'No activity yet'}</p>}
+            {visibleRecentActivity.map((activity) => {
               const meta = activityMeta[activity.eventType];
               const Icon = meta.icon;
               return (
-                <div key={activity.id} className="flex gap-3 rounded-2xl p-3 transition hover:bg-white/[0.025]">
+                <div key={activity.id} className="admin-activity-row flex gap-3 rounded-2xl p-3 transition">
                   <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${meta.color}`}><Icon className="h-4 w-4" /></div>
-                  <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><p className="text-sm font-bold text-slate-200">{meta.label}</p><time className="shrink-0 font-mono text-[9px] text-slate-600">{new Intl.DateTimeFormat(th ? 'th-TH' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(activity.createdAt))}</time></div><p className="mt-1 truncate text-xs text-slate-500"><span className="text-slate-400">{activity.username}</span>{activity.mission ? ` · ${activity.mission}` : activity.assessmentType ? ` · ${activity.assessmentType}` : ''}</p></div>
+                  <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><p className="text-sm font-bold text-slate-200">{meta.label}</p><time className="shrink-0 font-mono text-[9px] text-slate-600">{new Intl.DateTimeFormat(th ? 'th-TH' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(activity.createdAt))}</time></div><p className="mt-1 truncate text-xs text-slate-500"><span className="text-slate-400">{activity.username}</span>{activity.mission ? ` · ${activity.mission}` : ''}</p></div>
                 </div>
               );
             })}

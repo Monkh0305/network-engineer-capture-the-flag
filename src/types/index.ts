@@ -478,6 +478,87 @@ export interface LeaderboardUser {
   isCurrentUser: boolean;
 }
 
+export interface CompetitionMission {
+  id: number;
+  missionNumber: number;
+  title: string;
+  description: string;
+  difficulty: string;
+  estimatedMinutes: number;
+  packetTracerFile: string;
+  scenarioText?: string;
+  category?: string;
+  orderIndex?: number;
+  scoreValue?: number;
+}
+
+export interface CompetitionMember {
+  userId: number;
+  username: string;
+  joinedAt: string;
+  finishedAt: string | null;
+  correctCount: number;
+  hintsUsed: number;
+  elapsedMs: number | null;
+  score: number;
+  rank: number;
+  isCurrentUser: boolean;
+  isBot: number;
+  status: 'active' | 'finished' | 'left';
+  lastSolvedAt: string | null;
+  solvedCount: number;
+  botDifficulty?: 'easy' | 'medium' | 'hard';
+  avatar?: 'router' | 'switch' | 'server' | 'packet' | 'terminal' | 'node';
+}
+
+export interface CompetitionRoomState {
+  room: {
+    id: number;
+    code: string;
+    missionId: number;
+    missionTitle: string;
+    missionDescription: string;
+    scenarioText: string;
+    category: string;
+    difficulty: string;
+    packetTracerFile: string;
+    hostUserId: number;
+    hostName: string;
+    status: 'waiting' | 'lobby' | 'countdown' | 'running' | 'finished' | 'cancelled';
+    durationSeconds: number;
+    startedAt: string | null;
+    endedAt: string | null;
+    endedBy: number | null;
+    endReason: 'all_finished' | 'timeout' | 'host_cancelled' | null;
+    roomName: string | null;
+    maxParticipants: number | null;
+    remainingSeconds: number;
+    createdAt: string;
+  };
+  missions: CompetitionMission[];
+  members: CompetitionMember[];
+  isHost: boolean;
+  serverTime: string;
+}
+
+export interface CompetitionHint {
+  id: number;
+  hintOrder: number;
+  penalty: number;
+  hintText: string | null;
+  isUnlocked: number;
+}
+
+export interface CompetitionQuestion {
+  id: number;
+  question: string;
+  orderIndex: number;
+  inputType: 'ip' | 'text';
+  answerMask: string;
+  submittedAnswer: string | null;
+  isCorrect: number | null;
+}
+
 export interface CategoryProgress {
   category: string;
   total: number;

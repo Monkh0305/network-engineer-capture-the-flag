@@ -19,15 +19,15 @@ export const AnalyticsLineChart: React.FC<{
   const area = `${pad},${height - pad} ${line} ${width - pad},${height - pad}`;
 
   return <div className="mt-5">
-    <div className="overflow-hidden rounded-2xl border border-slate-700/60 bg-[#080D18]/75 p-2 sm:p-4">
+    <div className="admin-chart overflow-hidden rounded-2xl border p-2 sm:p-4">
       <svg viewBox={`0 0 ${width} ${height}`} className="min-h-48 w-full" role="img" aria-label={valueLabel}>
         <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={color} stopOpacity=".3"/><stop offset="100%" stopColor={color} stopOpacity="0"/></linearGradient></defs>
-        {[0, 1, 2, 3].map((row) => <line key={row} x1={pad} x2={width-pad} y1={pad+row*(height-pad*2)/3} y2={pad+row*(height-pad*2)/3} stroke="#334155" strokeDasharray="4 8" opacity=".6"/>)}
+        {[0, 1, 2, 3].map((row) => <line key={row} className="admin-chart-grid" x1={pad} x2={width-pad} y1={pad+row*(height-pad*2)/3} y2={pad+row*(height-pad*2)/3} strokeDasharray="4 8" opacity=".6"/>)}
         <polygon points={area} fill={`url(#${gradientId})`}/><polyline points={line} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-        {points.map((point, index) => <g key={point.date}><title>{`${point.date}: ${point.value}`}</title><circle cx={point.x} cy={point.y} r={index === points.length-1 ? 4 : 2.5} fill="#080D18" stroke={color} strokeWidth="2"/></g>)}
+        {points.map((point, index) => <g key={point.date}><title>{`${point.date}: ${point.value}`}</title><circle className="admin-chart-point" cx={point.x} cy={point.y} r={index === points.length-1 ? 4 : 2.5} stroke={color} strokeWidth="2"/></g>)}
       </svg>
     </div>
-    <div className="mt-2 flex justify-between font-mono text-[10px] text-slate-500"><span>{data[0]?.date ?? '-'}</span><span>{data.at(-1)?.date ?? '-'}</span></div>
+    <div className="admin-chart-label mt-2 flex justify-between font-mono text-[10px]"><span>{data[0]?.date ?? '-'}</span><span>{data.at(-1)?.date ?? '-'}</span></div>
   </div>;
 };
 

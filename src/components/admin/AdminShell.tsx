@@ -10,7 +10,6 @@ import { AdminMissionEditorPage } from '../../pages/admin/AdminMissionEditorPage
 import { AdminPacketTracerPage } from '../../pages/admin/AdminPacketTracerPage';
 import { AdminLearningPathsPage } from '../../pages/admin/AdminLearningPathsPage';
 import { AdminAchievementsPage } from '../../pages/admin/AdminAchievementsPage';
-import { AdminAssessmentsPage } from '../../pages/admin/AdminAssessmentsPage';
 import { AdminAnalyticsPage } from '../../pages/admin/AdminAnalyticsPage';
 import { AdminReportsPage } from '../../pages/admin/AdminReportsPage';
 import { AdminActivityPage } from '../../pages/admin/AdminActivityPage';
@@ -20,11 +19,13 @@ import { adminNavItems, findAdminNavItem } from './adminNavigation';
 
 interface AdminShellProps {
   user: User;
+  theme: 'light' | 'dark';
+  onToggleTheme: () => void;
   onSwitchToUser: () => void;
   onLogout: () => Promise<void>;
 }
 
-export const AdminShell: React.FC<AdminShellProps> = ({ user, onSwitchToUser, onLogout }) => {
+export const AdminShell: React.FC<AdminShellProps> = ({ user, theme, onToggleTheme, onSwitchToUser, onLogout }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(() => window.localStorage.getItem('network-ctf-admin-sidebar') === 'collapsed');
@@ -54,7 +55,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ user, onSwitchToUser, on
   }, [mobileOpen]);
 
   return (
-    <div className="admin-shell min-h-screen bg-[#080D18] text-white">
+    <div className={`admin-shell app-shell min-h-screen ${theme === 'dark' ? 'theme-dark bg-[#101214] text-[#F3F4F6]' : 'theme-light bg-[#F3F4F6] text-[#17191C]'}`}>
       {mobileOpen && <button type="button" className="fixed inset-0 z-40 bg-black/65 backdrop-blur-[2px] lg:hidden" onClick={() => setMobileOpen(false)} aria-label="Close admin navigation" />}
       <AdminSidebar
         pathname={location.pathname}
@@ -68,7 +69,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ user, onSwitchToUser, on
       />
 
       <div className={`min-h-screen transition-[padding] duration-[250ms] ease-out ${collapsed ? 'lg:pl-[84px]' : 'lg:pl-[264px]'}`}>
-        <AdminTopBar user={user} currentItem={currentItem} onOpenMobile={() => setMobileOpen(true)} />
+        <AdminTopBar user={user} theme={theme} currentItem={currentItem} onToggleTheme={onToggleTheme} onOpenMobile={() => setMobileOpen(true)} />
         <main className="mx-auto w-full max-w-[1600px] p-4 sm:p-6 lg:p-8">
           <Routes>
             <Route path="/admin" element={<AdminDashboardPage />} />
@@ -80,13 +81,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({ user, onSwitchToUser, on
             <Route path="/admin/packet-tracer" element={<AdminPacketTracerPage />} />
             <Route path="/admin/learning-paths" element={<AdminLearningPathsPage />} />
             <Route path="/admin/achievements" element={<AdminAchievementsPage />} />
-            <Route path="/admin/assessments" element={<AdminAssessmentsPage />} />
             <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
             <Route path="/admin/reports" element={<AdminReportsPage />} />
             <Route path="/admin/activity" element={<AdminActivityPage />} />
-            {adminNavItems.filter((item) => !['/admin', '/admin/users', '/admin/missions', '/admin/packet-tracer', '/admin/learning-paths', '/admin/achievements', '/admin/assessments', '/admin/analytics', '/admin/reports', '/admin/activity'].includes(item.path)).map((item) => (
+            {adminNavItems.filter((item) => !['/admin', '/admin/users', '/admin/missions', '/admin/packet-tracer', '/admin/learning-paths', '/admin/achievements', '/admin/analytics', '/admin/reports', '/admin/activity'].includes(item.path)).map((item) => (
               <React.Fragment key={item.path}>
-                <Route path={`${item.path}/*`} element={<AdminPlaceholderPage title={item.label} description={item.description} icon={item.icon} />} />
+                <Route path={`${item.path}/*`} element={<AdminPlaceholderPage title={item.label} description={item.description} icon={item.icon} isSettings={item.path === '/admin/settings'} />} />
               </React.Fragment>
             ))}
             <Route path="*" element={<Navigate to="/admin" replace />} />

@@ -533,6 +533,7 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
 
               {/* 3-Tier Hint System */}
               <HintSystem
+                missionId={mission.id}
                 hints={hints}
                 maxReward={mission.xp_reward}
                 onUnlockHint={handleUnlockHint}

@@ -15,7 +15,7 @@ export const translations: Record<Language, Record<string, string>> = {
   en: {
     // TopNav & Sidebar
     'nav.dashboard': 'Dashboard',
-    'nav.learning_path': 'Learning Paths',
+    'nav.learning_path': 'Competition Path',
     'nav.missions': 'Missions',
     'nav.packet_tracer': 'Packet Tracer Labs',
     'nav.leaderboard': 'Leaderboard',
@@ -72,14 +72,14 @@ export const translations: Record<Language, Record<string, string>> = {
     'dash.stat_streak': 'Active Streak',
     'dash.domain_title': 'Learning Progress by Network Domain',
     'dash.domain_desc': 'Track your mastery across core Cisco CCNA and troubleshooting competencies',
-    'dash.view_complete_path': 'View Complete Path',
+    'dash.view_complete_path': 'View Competition Path',
     'dash.recommended_title': 'Recommended Missions',
     'dash.recommended_desc': 'Targeted network incidents ready for your investigation',
     'dash.browse_all': 'Browse All 12 Missions',
 
     // Learning Path
-    'path.title': 'Network Engineering Learning Path',
-    'path.subtitle': 'Progress sequentially through realistic incident missions. Each stage builds prerequisite networking competencies required for enterprise deployment and Cisco certification.',
+    'path.title': 'Network Engineering Competition Path',
+    'path.subtitle': 'Compete in realistic network missions and solve each challenge within the time limit.',
     'path.stage_cleared': 'STAGE CLEARED',
     'path.active': 'ACTIVE',
     'path.locked': 'LOCKED',
@@ -177,7 +177,7 @@ export const translations: Record<Language, Record<string, string>> = {
   th: {
     // TopNav & Sidebar
     'nav.dashboard': 'แดชบอร์ด',
-    'nav.learning_path': 'เส้นทางการเรียนรู้',
+    'nav.learning_path': 'เส้นทางการแข่งขัน',
     'nav.missions': 'ภารกิจทั้งหมด',
     'nav.packet_tracer': 'ดาวน์โหลดแล็บ Packet Tracer',
     'nav.leaderboard': 'ตารางอันดับ',
@@ -234,14 +234,14 @@ export const translations: Record<Language, Record<string, string>> = {
     'dash.stat_streak': 'เรียนต่อเนื่อง',
     'dash.domain_title': 'ความคืบหน้าตามหมวดหมู่วิชาเครือข่าย',
     'dash.domain_desc': 'ติดตามความเชี่ยวชาญตามมาตรฐาน Cisco CCNA และทักษะการตรวจสอบปัญหา',
-    'dash.view_complete_path': 'ดูเส้นทางการเรียนรู้ทั้งหมด',
+    'dash.view_complete_path': 'ดูเส้นทางการแข่งขันทั้งหมด',
     'dash.recommended_title': 'ภารกิจแนะนำสำหรับคุณ',
     'dash.recommended_desc': 'เหตุขัดข้องของระบบเครือข่ายที่พร้อมให้คุณเข้าตรวจสอบ',
     'dash.browse_all': 'ดูภารกิจทั้งหมด 12 ภารกิจ',
 
     // Learning Path
-    'path.title': 'แผนผังเส้นทางการเรียนรู้วิศวกรรมเครือข่าย',
-    'path.subtitle': 'เรียนรู้ตามลำดับขั้นจากเหตุการณ์จริง แต่ละระดับช่วยเสริมทักษะพื้นฐานที่จำเป็นสำหรับการปฏิบัติงานในองค์กรและการสอบประกาศนียบัตร Cisco',
+    'path.title': 'เส้นทางการแข่งขันวิศวกรรมเครือข่าย',
+    'path.subtitle': 'แข่งขันแก้ปัญหาเครือข่ายจากสถานการณ์จริงภายในเวลาที่กำหนด',
     'path.stage_cleared': 'ผ่านด่านแล้ว',
     'path.active': 'กำลังปฏิบัติงาน',
     'path.locked': 'ยังไม่ปลดล็อก',

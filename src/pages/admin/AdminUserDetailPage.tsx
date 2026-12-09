@@ -15,7 +15,6 @@ const duration = (seconds: number) => {
   if (minutes) return `${minutes} นาที`;
   return `${Math.round(seconds)} วินาที`;
 };
-const score = (value: number | null) => value === null ? '—' : `${value}%`;
 const dateTime = (value: string | null) => value ? new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
 
 type Confirmation = { title: string; description: string; label: string; destructive?: boolean; action: () => Promise<void> };
@@ -97,7 +96,6 @@ export const AdminUserDetailPage: React.FC = () => {
           {resetUrl && <div className="mt-4 rounded-2xl border border-cyan-300/20 bg-cyan-400/[0.06] p-4"><p className="text-xs font-bold text-cyan-300">One-time Reset Link · หมดอายุใน 30 นาที</p><div className="mt-2 flex gap-2"><input readOnly value={resetUrl} className="h-10 min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 font-mono text-[10px] text-slate-300" /><button type="button" onClick={() => void navigator.clipboard.writeText(resetUrl)} className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-400 text-slate-950"><Copy className="h-4 w-4" /></button></div><p className="mt-2 text-[11px] text-slate-500">ระบบไม่แสดงหรือสร้าง Password ให้ผู้ดูแล ผู้ใช้ต้องกำหนด Password ใหม่ผ่านลิงก์นี้ด้วยตนเอง</p></div>}
         </article>
 
-        <article className={panel}><h3 className="text-lg font-black text-white">ผลการประเมิน</h3><div className="mt-5 grid gap-3 sm:grid-cols-3 xl:grid-cols-1"><div className="rounded-2xl bg-cyan-400/[0.06] p-4"><p className="text-xs text-slate-500">Pre-Test</p><p className="mt-2 font-mono text-2xl font-black text-cyan-300">{score(data.assessment.preTest)}</p></div><div className="rounded-2xl bg-violet-400/[0.06] p-4"><p className="text-xs text-slate-500">Post-Test</p><p className="mt-2 font-mono text-2xl font-black text-violet-300">{score(data.assessment.postTest)}</p></div><div className="rounded-2xl bg-emerald-400/[0.06] p-4"><p className="text-xs text-slate-500">Improvement</p><p className="mt-2 font-mono text-2xl font-black text-emerald-300">{data.assessment.improvement === null ? '—' : `${data.assessment.improvement > 0 ? '+' : ''}${data.assessment.improvement}%`}</p></div></div></article>
       </section>
 
       <section className={panel}><h3 className="text-lg font-black text-white">ความคืบหน้าตามหมวด</h3><div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{data.categoryProgress.map((category) => { const value = category.total ? Math.round(category.completed / category.total * 100) : 0; return <div key={category.category} className="rounded-2xl border border-slate-700/60 bg-slate-950/40 p-4"><div className="flex justify-between gap-3"><span className="text-sm font-bold text-slate-300">{category.category}</span><span className="font-mono text-xs text-cyan-300">{category.completed}/{category.total}</span></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500" style={{ width: `${value}%` }} /></div></div>; })}</div></section>

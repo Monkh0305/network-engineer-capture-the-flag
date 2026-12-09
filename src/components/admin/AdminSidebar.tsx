@@ -26,7 +26,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-visible border-r border-slate-700/60 bg-[#0B1220]/95 text-white shadow-2xl backdrop-blur-xl transition-[width,transform] duration-[250ms] ease-out lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-[84px]' : 'lg:w-[264px]'}`}
+      className={`admin-sidebar fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-visible border-r shadow-2xl backdrop-blur-xl transition-[width,transform] duration-[250ms] ease-out lg:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-[84px]' : 'lg:w-[264px]'}`}
       aria-label={language === 'th' ? 'เมนูผู้ดูแลระบบ' : 'Admin navigation'}
     >
       <div className="flex h-20 shrink-0 items-center gap-3 border-b border-slate-700/60 px-4">
@@ -49,7 +49,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {groups.map((group) => {
           const items = adminNavItems.filter((item) => item.group === group);
           return (
-            <div key={group} className={group === 'overview' ? '' : 'mt-5 border-t border-slate-800 pt-4'}>
+            <div key={group} className={`admin-sidebar-section ${group === 'overview' ? '' : 'mt-5 border-t border-slate-800 pt-4'}`}>
               {group !== 'overview' && (
                 <div className={`mb-2 px-3 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 transition-opacity ${collapsed ? 'lg:opacity-0' : ''}`}>
                   {adminGroupLabels[group as Exclude<AdminNavGroup, 'overview'>][language]}
@@ -64,7 +64,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       key={item.path}
                       type="button"
                       onClick={() => onNavigate(item.path)}
-                      className={`group relative flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-all ${active ? 'bg-gradient-to-r from-cyan-400/15 to-violet-500/10 text-cyan-200 ring-1 ring-inset ring-cyan-300/20 shadow-[0_0_22px_rgba(34,211,238,0.06)]' : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'}`}
+                      className={`admin-sidebar-link group relative flex h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-all ${active ? 'bg-gradient-to-r from-cyan-400/15 to-violet-500/10 text-cyan-200 ring-1 ring-inset ring-cyan-300/20 shadow-[0_0_22px_rgba(34,211,238,0.06)]' : 'text-slate-400 hover:bg-white/[0.05] hover:text-slate-100'}`}
+                      data-active={active ? 'true' : 'false'}
                       aria-current={active ? 'page' : undefined}
                       title={collapsed ? item.label[language] : undefined}
                     >

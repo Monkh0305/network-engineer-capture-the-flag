@@ -1,0 +1,223 @@
+Chapter 4: EtherChannel
+CCNA Routing and Switching
+Scaling Networks
+
+-- 1 of 24 --
+
+2	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ 4.1 Link Aggregation Concepts
+• Explain link aggregation operation in a switched LAN environment.
+• Describe link aggregation.
+• Describe EtherChannel technology.
+▪ 4.2 Link Aggregation Configuration
+• Implement link aggregation to improve performance on high-traffic switch links.
+• Configure link aggregation.
+• Troubleshoot a link aggregation implementation.
+▪ 4.3 First Hop Redundancy Protocols
+• Implement HSRP
+• Explain the purpose and operation of first hop redundancy protocols.
+• Explain how HSRP operates.
+• Configure HSRP using Cisco IOS commands.
+• Troubleshoot HSRP.
+Chapter 4 - Sections & Objectives
+
+-- 2 of 24 --
+
+3	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+4.1 Link Aggregation Concepts
+
+-- 3 of 24 --
+
+4	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ It is possible to combine the number of physical links between switches to increase the overall
+speed of switch-to-switch communication.
+• STP will block redundant links to prevent routing loops.
+Link Aggregation
+Introduction to Link Aggregation
+Redundant Links with STP (by default blocked)
+
+-- 4 of 24 --
+
+5	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Link Aggregation
+Advantages of EtherChannel
+▪ Most configuration tasks can be done on
+the EtherChannel interface instead of on
+each individual port.
+▪ EtherChannel relies on existing switch
+ports.
+▪ Load balancing takes place between links
+that are part of the same EtherChannel.
+▪ EtherChannel creates an aggregation that
+is seen as one logical link.
+▪ EtherChannel provides redundancy
+because the overall link is seen as one
+logical connection.
+
+-- 5 of 24 --
+
+6	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ EtherChannel groups multiple physical ports into one or more logical EtherChannel links.
+EtherChannel Operation
+Implementation Restrictions
+▪ EtherChannel Restrictions
+• Interface types cannot be mixed. (Fast
+Ethernet + Gigabit Ethernet cannot be grouped.)
+• Provides full-duplex bandwidth up to 800 Mbps
+(Fast EtherChannel) or 8 Gbps (Gigabit
+EtherChannel)
+• Cisco IOS Switch can support 6 EtherChannels.
+• Created between two switches or a server and
+switch.
+• If one side is configured as trunk, the other side
+must be a trunk within same native VLAN.
+• Each EtherChannel has a logical port channel
+interface and changes to a channel affects its
+physical interfaces.
+
+-- 6 of 24 --
+
+7	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ EtherChannels can be formed by using PAgP or LACP protocol
+▪ PAgP (“Pag-P”) Cisco-proprietary protocol
+EtherChannel Operation
+Port Aggregation Protocol
+
+-- 7 of 24 --
+
+8	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ LACP multivendor environment
+EtherChannel Operation
+Link Aggregation Control Protocol
+
+-- 8 of 24 --
+
+9	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+4.2 Link Aggregation Configuration
+
+-- 9 of 24 --
+
+10	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ Configuration Settings Match on Both Switches
+• Same speed and duplex mode.
+• All interfaces in a bundle must be assigned to the same VLAN, or configured as a trunk.
+• Trunk must support same range of VLANs.
+Configuring EtherChannel
+Configuration Guidelines
+
+-- 10 of 24 --
+
+11	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ If Configuration Settings Do Not Match
+▪ EtherChannel not formed between S1 and S2
+Configuring EtherChannel
+Configuration Guidelines (Cont.)
+Note: When changing settings, configure them in port
+channel interface configuration mode. The configuration
+applied to the port channel interface also affects the
+individual interfaces.
+
+-- 11 of 24 --
+
+12	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+▪ This configuration creates EtherChannel with LACP and configures trunking.
+• Step 1: Specify the interfaces that compose the EtherChannel group.
+• Step 2: Create the port channel interface with the channel-group command in active mode. (Channel
+group number needs to be selected.)
+• Step 3: Change Layer 2 settings in port channel interface configuration mode.
+Configuring EtherChannel
+Configuring Interfaces
+
+-- 12 of 24 --
+
+13	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configuring EtherChannel
+Packet Tracer – Configuring EtherChannel
+
+-- 13 of 24 --
+
+14	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Configuring EtherChannel
+Lab – Configuring EtherChannel
+
+-- 14 of 24 --
+
+15	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Verifying EtherChannel
+Verifies the interface status.
+Displays a one-line summary
+per channel group.
+SU indicates in use.
+
+-- 15 of 24 --
+
+16	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Verifying EtherChannel (Cont.)
+Displays port channel
+information.
+
+-- 16 of 24 --
+
+17	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Verifying EtherChannel (Cont.)
+Displays role of particular
+interface in an EtherChannel.
+
+-- 17 of 24 --
+
+18	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Troubleshooting EtherChannel
+▪ All interfaces within EtherChannel must have the same:
+• speed
+• duplex mode
+• native and allowed VLANs on trunk (Ports with different native VLANs cannot form an
+EtherChannel.)
+• assigned to same VLAN
+
+-- 18 of 24 --
+
+19	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Troubleshooting EtherChannel (Cont.)
+Output indicates that the
+EtherChannel is down (SD).
+
+-- 19 of 24 --
+
+20	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Troubleshooting EtherChannel (Cont.)
+Incompatible PAgP modes
+configured on S1 and S2.
+
+-- 20 of 24 --
+
+21	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Troubleshooting EtherChannel (Cont.)
+PAgP mode on the EtherChannel
+is changed to desirable and the
+EtherChannel becomes active.
+
+-- 21 of 24 --
+
+22	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Packet Tracer – Troubleshooting EtherChannel
+
+-- 22 of 24 --
+
+23	© 2016 Cisco and/or its affiliates. All rights reserved. Cisco Confidential
+Verifying and Troubleshooting EtherChannel
+Lab – Troubleshooting EtherChannel
+
+-- 23 of 24 --
+
+
+
+-- 24 of 24 --
+

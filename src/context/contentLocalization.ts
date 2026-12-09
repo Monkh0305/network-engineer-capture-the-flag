@@ -15,6 +15,21 @@ type MissionThai = {
   checklists: string[];
 };
 
+const missionTitleThai: Record<number, string> = {
+  1: 'ภารกิจ 01 — การเชื่อมต่อของสายสัญญาณ',
+  2: 'ภารกิจ 02 — การตั้งค่า IP Address และ Subnet',
+  3: 'ภารกิจ 03 — การกำหนด Subnet Mask',
+  4: 'ภารกิจ 04 — การกำหนด Default Gateway',
+  5: 'ภารกิจ 05 — การจัดการพอร์ตของ Switch',
+  6: 'ภารกิจ 06 — การกำหนด VLAN',
+  7: 'ภารกิจ 07 — การกำหนด VLAN Trunking',
+  8: 'ภารกิจ 08 — การกำหนดเส้นทางแบบ Static Route',
+  9: 'ภารกิจ 09 — การกำหนดเส้นทางด้วย OSPF',
+  10: 'ภารกิจ 10 — การให้บริการ DHCP',
+  11: 'ภารกิจ 11 — การให้บริการ DNS',
+  12: 'ภารกิจ 12 — การตรวจสอบและแก้ไขปัญหาเครือข่ายองค์กร',
+};
+
 const missionThai: Record<number, MissionThai> = {
   1: { title: 'ภารกิจ 01 — สายสัญญาณขาดการเชื่อมต่อ', description: 'เครื่องคอมพิวเตอร์ในฝ่ายบัญชีไม่สามารถเชื่อมต่อกับ Switch ภายในได้หลังจากมีการย้ายโต๊ะทำงาน', difficulty: 'ง่าย', category: 'พื้นฐานเครือข่าย', stage_name: 'พื้นฐานเครือข่าย', estimated_time: '15 นาที', department: 'ฝ่ายบัญชีและเงินเดือน', reported_time: 'วันนี้ 09:15 น.', priority: 'สูง', scenario_text: 'ผู้ใช้ในฝ่ายบัญชีแจ้งว่าไฟสถานะการเชื่อมต่อของ PC-01 เป็นสีแดง ไม่สามารถ ping ไปยัง Default Gateway หรือใช้บริการภายในได้ โดยมีการเปลี่ยนสายสัญญาณระหว่างการจัดวางโต๊ะใหม่', checklists: ['ตรวจสอบไฟสถานะ NIC ของ PC-01', 'ตรวจสอบสายระหว่าง PC-01 กับพอร์ต FastEthernet0/1 ของ Switch', 'ใช้คำสั่ง show interfaces fastethernet 0/1 เพื่อตรวจสอบ Line Protocol และสัญญาณ', 'ตรวจสอบป้ายกำกับ Patch Panel ให้ตรงกับพอร์ตบน Switch'] },
   2: { title: 'ภารกิจ 02 — Subnet ไม่ตรงกันและ IP ผิดเครือข่าย', description: 'เครื่องของผู้รับเหมาถูกกำหนด Static IP ผิดช่วงเครือข่าย ทำให้ติดต่อ Default Gateway ผ่าน ARP ไม่ได้', difficulty: 'ง่าย', category: 'การกำหนด IP', stage_name: 'พื้นฐานเครือข่าย', estimated_time: '18 นาที', department: 'ห้องปฏิบัติการวิศวกรรม', reported_time: 'วันนี้ 10:30 น.', priority: 'ปานกลาง', scenario_text: 'ช่างเครือข่ายที่เข้ามาปฏิบัติงานไม่สามารถเข้าถึงคลังไฟล์ของห้องปฏิบัติการได้ แม้ไฟสถานะเครือข่ายเป็นสีเขียว แต่การ ping ไปยัง Gateway 192.168.10.1 แสดงข้อความ Destination Host Unreachable', checklists: ['ตรวจสอบค่า IP ของเครื่องผู้รับเหมาด้วย ipconfig /all', 'เปรียบเทียบ Subnet ของเครื่องกับ IP บน Interface Gig0/0 ของ R1', 'วิเคราะห์สาเหตุที่ ARP Request สำหรับ 192.168.10.1 ทำงานในเครือข่ายนี้ไม่ได้', 'กำหนด Static IPv4 ให้อยู่ในช่วง 192.168.10.0/24'] },
@@ -29,6 +44,19 @@ const missionThai: Record<number, MissionThai> = {
   11: { title: 'ภารกิจ 11 — DNS ภายในไม่สามารถแปลงชื่อ Domain', description: 'เครื่องผู้ใช้ ping ไปยัง Internet ด้วย IP ได้ แต่ Browser ไม่สามารถแปลงชื่อ Domain ภายในบริษัท', difficulty: 'ปานกลาง', category: 'การแก้ไขปัญหา', stage_name: 'การแก้ไขปัญหาและความปลอดภัย', estimated_time: '20 นาที', department: 'ฝ่ายขายสำนักงานใหญ่', reported_time: 'วันนี้ 11:50 น.', priority: 'สูง', scenario_text: 'ฝ่ายขายเข้าถึง IP สาธารณะอย่าง 8.8.8.8 ได้ แต่เมื่อเปิด portal.corp.local พบ DNS_PROBE_FINISHED_NXDOMAIN เพราะเครื่องถูกกำหนด Public DNS 8.8.8.8 แทน DNS ภายใน 192.168.10.53', checklists: ['ทดสอบ ping 8.8.8.8 จาก Sales Laptop', 'ทดสอบ nslookup portal.corp.local 8.8.8.8 และตรวจสอบ NXDOMAIN', 'ทดสอบ nslookup portal.corp.local 192.168.10.53', 'แก้ Primary IPv4 DNS Server เป็น 192.168.10.53'] },
   12: { title: 'ภารกิจ 12 — วิกฤตเครือข่ายองค์กร', description: 'เหตุขัดข้องหลาย Layer ซึ่งรวมถึง Gateway ผิด ACL ปิดกั้น ICMP/HTTP และ Native VLAN ไม่ตรงกัน', difficulty: 'ยาก', category: 'ความปลอดภัย', stage_name: 'การแก้ไขปัญหาและความปลอดภัย', estimated_time: '35 นาที', department: 'ฝ่ายบริหารและ Data Center', reported_time: 'วันนี้ 16:30 น.', priority: 'วิกฤต', scenario_text: 'การเปลี่ยนแปลงเครือข่ายระหว่างตรวจสอบความปลอดภัยเกิดข้อผิดพลาด ทำให้เครื่องฝ่ายบริหารเข้า Secure Core Vault ไม่ได้ พบปัญหาพร้อมกันสามจุด ได้แก่ ACL ขาออกปิดกั้น TCP Port 443, Native VLAN บน Trunk ไม่ตรงกัน และ Default Gateway ของ Disaster Recovery Server ผิด', checklists: ['วิเคราะห์ข้อความ CDP Error เรื่อง Native VLAN บน Core Switch 01', 'กำหนด Native VLAN บน Trunk ให้ตรงกันด้วย switchport trunk native vlan 99', 'ตรวจสอบ ACL 101 บน Perimeter Firewall และอนุญาต HTTPS ด้วย permit tcp any any eq 443', 'แก้ Default Gateway ของ Core Vault เป็น 10.50.0.1', 'ทดสอบ HTTPS จาก Executive Terminal ไปยัง Core Vault'] },
 };
+
+export function getCompetitionMissionTranslation(missionId: number, language: Language) {
+  if (language !== 'th') return null;
+  const mission = missionThai[missionId];
+  if (!mission) return null;
+  return {
+    title: mission.title,
+    description: mission.description,
+    scenarioText: mission.scenario_text,
+    difficulty: mission.difficulty,
+    category: mission.category,
+  };
+}
 
 export function localizeMission(mission: Mission, language: Language): Mission {
   if (language !== 'th' || !missionThai[mission.id]) return mission;
@@ -70,7 +98,7 @@ export function localizeMission(mission: Mission, language: Language): Mission {
     nodes: mission.topology.nodes.map(node => ({ ...node, name: translateTopologyText(node.name), issue: node.issue ? translateTopologyText(node.issue) : node.issue })),
     links: mission.topology.links.map(link => ({ ...link, label: link.label ? translateTopologyText(link.label) : link.label })),
   } : mission.topology;
-  return { ...mission, ...th, topology, checklists_json: JSON.stringify(th.checklists), checklists: th.checklists } as Mission;
+  return { ...mission, ...th, title: missionTitleThai[mission.id] || th.title, topology, checklists_json: JSON.stringify(th.checklists), checklists: th.checklists } as Mission;
 }
 
 type QuestionThai = Pick<Question, 'question' | 'option_a' | 'option_b' | 'option_c' | 'option_d' | 'root_cause' | 'explanation'>;
@@ -110,6 +138,10 @@ const hintThai = [
   'ใช้ nslookup portal.corp.local บนเครื่องผู้ใช้', 'ตรวจสอบว่า DNS Server ที่ตอบคือ 192.168.10.53 หรือไม่', 'เปลี่ยน Preferred DNS Server เป็น 192.168.10.53',
   'ตรวจสอบ CDP Syslog บน Core Switch 01', 'ตรวจสอบ ACL ขาออกบน Gig0/0 ของ Perimeter Firewall', 'แก้ Native VLAN บน SW02, อนุญาต tcp eq 443 ใน ACL 101 และแก้ Gateway ของ Core Vault เป็น 10.50.0.1',
 ];
+
+export function getCompetitionHintTranslation(hintId: number, language: Language): string | null {
+  return language === 'th' ? hintThai[hintId - 1] || null : null;
+}
 
 export function localizeHint(hint: Hint, language: Language): Hint {
   return language === 'th' && hintThai[hint.id - 1] ? { ...hint, hint_text: hintThai[hint.id - 1] } : hint;

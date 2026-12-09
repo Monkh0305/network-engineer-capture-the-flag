@@ -30,8 +30,8 @@ export const AdminConfirmationModal: React.FC<AdminConfirmationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="admin-confirm-title">
-      <div className="w-full max-w-md rounded-3xl border border-slate-700 bg-[#111827] p-6 shadow-2xl">
+    <div className="admin-modal fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="admin-confirm-title">
+      <div className="admin-modal-panel w-full max-w-md rounded-3xl border border-slate-700 bg-[#111827] p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className={`grid h-12 w-12 place-items-center rounded-2xl border ${destructive ? 'border-red-300/20 bg-red-400/10 text-red-300' : 'border-amber-300/20 bg-amber-400/10 text-amber-300'}`}><AlertTriangle className="h-5 w-5" /></div>
           <button type="button" onClick={onClose} disabled={working} className="grid h-9 w-9 place-items-center rounded-xl text-slate-500 hover:bg-white/5 hover:text-white" aria-label="Close"><X className="h-5 w-5" /></button>

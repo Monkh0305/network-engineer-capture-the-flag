@@ -1,0 +1,150 @@
+import { parentPort, workerData } from 'node:worker_threads';
+import { readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
+
+const { Client, types } = pg;
+types.setTypeParser(20, Number);
+types.setTypeParser(1700, Number);
+
+const serialTables = new Set([
+  'users', 'missions', 'mission_tasks', 'questions', 'hints', 'user_progress',
+  'user_answers', 'user_hints', 'learning_module_progress', 'achievements', 'user_achievements',
+  'assessment_questions', 'assessment_results', 'user_learning_sessions',
+  'activity_logs', 'password_reset_tokens', 'auth_sessions', 'learning_paths',
+  'learning_path_stages', 'packet_tracer_labs', 'assessments',
+  'competition_bots', 'variants', 'flags',
+]);
+
+const migrationOrder = [
+  'schema_migrations', 'users', 'learning_paths', 'learning_path_stages', 'missions', 'variants', 'flags',
+  'mission_tasks', 'questions', 'hints', 'achievements', 'assessment_questions',
+  'assessments', 'assessment_question_assignments', 'packet_tracer_labs',
+  'user_progress', 'learning_module_progress', 'user_answers', 'user_hints', 'user_achievements',
+  'assessment_results', 'auth_sessions', 'password_reset_tokens',
+  'user_learning_sessions', 'activity_logs',
+];
+
+const client = new Client({
+  connectionString: workerData.connectionString,
+  ssl: workerData.connectionString.includes('localhost') ? undefined : { rejectUnauthorized: false },
+});
+
+function quoteIdentifier(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
+function translateSql(source: string): { sql: string; ignoredInsert: boolean } {
+  let sql = source.trim();
+  const ignoredInsert = /INSERT\s+OR\s+IGNORE\s+INTO/i.test(sql);
+  sql = sql.replace(/INSERT\s+OR\s+IGNORE\s+INTO/gi, 'INSERT INTO');
+  sql = sql.replace(/json_extract\(([^,]+),\s*'\$\.correct'\)/gi, "(($1)::jsonb ->> 'correct')::integer");
+  sql = sql.replace(/datetime\('now',\s*'-([0-9]+)\s+(seconds?|minutes?|days?)'\)/gi, "(NOW() - INTERVAL '$1 $2')");
+  sql = sql.replace(/datetime\(([^)]+)\)/gi, '(($1)::timestamptz)');
+  sql = sql.replace(/date\('now',\s*'localtime',\s*'-([0-9]+)\s+days?'\)/gi, "(CURRENT_DATE - INTERVAL '$1 days')::date");
+  sql = sql.replace(/date\('now',\s*'localtime'\)/gi, 'CURRENT_DATE');
+  sql = sql.replace(/date\((\w+),\s*'\+1 day'\)/gi, '(($1)::date + 1)');
+  sql = sql.replace(/date\(([^,()]+),\s*'localtime'\)/gi, "((($1)::timestamptz AT TIME ZONE 'Asia/Bangkok')::date)");
+  sql = sql.replace(/date\(\?\)/gi, 'CAST(? AS date)');
+  sql = sql.replace(/\busers\s+user\b/gi, 'users app_user');
+  sql = sql.replace(/\buser\./gi, 'app_user.');
+  sql = sql.replace(/\bAS\s+([a-z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*)\b/g, 'AS "$1"');
+  let index = 0;
+  sql = sql.replace(/\?/g, () => `$${++index}`);
+  return { sql, ignoredInsert };
+}
+
+function withConflictAndReturning(source: string, ignoredInsert: boolean): string {
+  let sql = source.replace(/;\s*$/, '');
+  if (ignoredInsert && !/\bON\s+CONFLICT\b/i.test(sql)) sql += ' ON CONFLICT DO NOTHING';
+  const table = /^INSERT\s+INTO\s+([A-Za-z_][A-Za-z0-9_]*)/i.exec(sql)?.[1]?.toLowerCase();
+  if (table && serialTables.has(table) && !/\bRETURNING\b/i.test(sql)) sql += ' RETURNING id';
+  return sql;
+}
+
+async function initialize(): Promise<void> {
+  await client.connect();
+  const schemaPath = path.join(workerData.projectRoot, 'supabase', 'schema.sql');
+  await client.query(readFileSync(schemaPath, 'utf8'));
+
+  const sqlitePath = path.join(workerData.projectRoot, 'network_ctf.db');
+  const missionCount = Number((await client.query('SELECT COUNT(*) AS count FROM missions')).rows[0]?.count || 0);
+  if (!missionCount && existsSync(sqlitePath)) await importSqliteDatabase(sqlitePath);
+}
+
+async function importSqliteDatabase(sqlitePath: string): Promise<void> {
+  const sqlite = new DatabaseSync(sqlitePath, { readOnly: true });
+  await client.query('BEGIN');
+  try {
+    for (const table of migrationOrder) {
+      const exists = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table);
+      if (!exists) continue;
+      const pgColumns = new Set((await client.query(
+        'SELECT column_name FROM information_schema.columns WHERE table_schema=$1 AND table_name=$2',
+        ['public', table],
+      )).rows.map((row) => row.column_name as string));
+      const sqliteColumns = (sqlite.prepare(`PRAGMA table_info(${quoteIdentifier(table)})`).all() as Array<{ name: string }>).map((column) => column.name);
+      const columns = sqliteColumns.filter((column) => pgColumns.has(column));
+      if (!columns.length) continue;
+      const rows = sqlite.prepare(`SELECT * FROM ${quoteIdentifier(table)}`).all() as Array<Record<string, unknown>>;
+      const names = columns.map(quoteIdentifier).join(',');
+      const values = columns.map((_, index) => `$${index + 1}`).join(',');
+      for (const row of rows) {
+        await client.query(
+          `INSERT INTO ${quoteIdentifier(table)} (${names}) VALUES (${values}) ON CONFLICT DO NOTHING`,
+          columns.map((column) => row[column]),
+        );
+      }
+      if (serialTables.has(table)) {
+        await client.query(
+          `SELECT setval(pg_get_serial_sequence($1, 'id'), COALESCE((SELECT MAX(id) FROM ${quoteIdentifier(table)}), 1), (SELECT COUNT(*) > 0 FROM ${quoteIdentifier(table)}))`,
+          [table],
+        );
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    sqlite.close();
+  }
+}
+
+const ready = initialize();
+
+parentPort?.on('message', async (message) => {
+  const control = new Int32Array(message.controlBuffer as SharedArrayBuffer);
+  const response = new Uint8Array(message.responseBuffer as SharedArrayBuffer);
+  try {
+    await ready;
+    const translated = translateSql(String(message.sql));
+    const sql = message.mode === 'run'
+      ? withConflictAndReturning(translated.sql, translated.ignoredInsert)
+      : translated.sql;
+    const result = await client.query(sql, message.params || []);
+    let value: unknown;
+    if (message.mode === 'get') value = result.rows[0];
+    else if (message.mode === 'all') value = result.rows;
+    else if (message.mode === 'run') value = {
+      changes: result.rowCount || 0,
+      lastInsertRowid: Number(result.rows[0]?.id || 0),
+    };
+    else value = null;
+    writeReply(control, response, { ok: true, value });
+  } catch (error) {
+    writeReply(control, response, { ok: false, error: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+function writeReply(control: Int32Array, target: Uint8Array, reply: unknown): void {
+  let encoded = new TextEncoder().encode(JSON.stringify(reply));
+  if (encoded.length > target.length) {
+    encoded = new TextEncoder().encode(JSON.stringify({ ok: false, error: 'PostgreSQL response exceeded the 32 MB bridge limit' }));
+  }
+  target.set(encoded);
+  Atomics.store(control, 1, encoded.length);
+  Atomics.store(control, 0, 1);
+  Atomics.notify(control, 0);
+}

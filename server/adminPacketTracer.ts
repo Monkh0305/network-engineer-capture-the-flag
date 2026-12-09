@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { Router, type Request, type Response } from 'express';
 import multer, { MulterError } from 'multer';
 import { logActivity } from './activity.ts';
@@ -8,7 +9,9 @@ import { getAuthenticatedUser } from './auth.ts';
 import { db } from './db.ts';
 
 export const MAX_PACKET_TRACER_FILE_SIZE = 25 * 1024 * 1024;
-export const packetTracerStorageDirectory = path.resolve(process.cwd(), 'storage', 'packet-tracer-labs');
+export const packetTracerStorageDirectory = process.env.NETLIFY
+  ? path.join(os.tmpdir(), 'network-ctf-packet-tracer-labs')
+  : path.resolve(process.cwd(), 'storage', 'packet-tracer-labs');
 fs.mkdirSync(packetTracerStorageDirectory, { recursive: true });
 
 interface StoredLabRow {
