@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { hashPassword, isPasswordHash } from './security.ts';
 import { createPostgresDatabase, postgresConnectionString, type DatabaseLike } from './postgres.ts';
@@ -6,7 +6,20 @@ import { createPostgresDatabase, postgresConnectionString, type DatabaseLike } f
 // Database file path
 const DB_FILE = path.resolve(process.cwd(), 'network_ctf.db');
 const usesPostgres = Boolean(postgresConnectionString());
-export const db: DatabaseLike = usesPostgres ? createPostgresDatabase() : new DatabaseSync(DB_FILE) as unknown as DatabaseLike;
+
+function createSqliteDatabase(): DatabaseLike {
+  // Resolve SQLite only on local development. Netlify uses PostgreSQL, and
+  // bundling a static `node:sqlite` import can rewrite it to an unavailable
+  // package named `sqlite` in the generated CommonJS function.
+  const requireFromRuntime = createRequire(path.resolve(process.cwd(), 'package.json'));
+  const sqliteBuiltin = ['node', 'sqlite'].join(':');
+  const { DatabaseSync } = requireFromRuntime(sqliteBuiltin) as {
+    DatabaseSync: new (filename: string) => unknown;
+  };
+  return new DatabaseSync(DB_FILE) as DatabaseLike;
+}
+
+export const db: DatabaseLike = usesPostgres ? createPostgresDatabase() : createSqliteDatabase();
 
 const canonicalMissionTitles: Record<number, string> = {
   1: 'ภารกิจ 01 — การเชื่อมต่อของสายสัญญาณ',
