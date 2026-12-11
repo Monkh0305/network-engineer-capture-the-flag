@@ -6,6 +6,9 @@ import pg from 'pg';
 const { Client, types } = pg;
 types.setTypeParser(20, Number);
 types.setTypeParser(1700, Number);
+// Keep PostgreSQL DATE values as YYYY-MM-DD strings. The dashboard chart
+// appends a local time to these values; pg's default parser returns Date objects.
+types.setTypeParser(1082, (value: string) => value);
 
 const serialTables = new Set([
   'users', 'missions', 'mission_tasks', 'questions', 'hints', 'user_progress',

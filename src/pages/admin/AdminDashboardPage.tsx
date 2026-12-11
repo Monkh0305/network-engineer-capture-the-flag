@@ -11,6 +11,11 @@ import { api } from '../../services/api';
 import type { AdminDashboardData } from '../../types';
 
 const percent = (value: number | null) => value === null ? '—' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+const formatValidDate = (value: unknown, locale: string, options: Intl.DateTimeFormatOptions): string => {
+  const input = typeof value === 'string' || typeof value === 'number' ? value : Number.NaN;
+  const date = value instanceof Date ? value : new Date(input);
+  return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(locale, options).format(date);
+};
 const formatLearningTime = (seconds: number, th: boolean) => {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
@@ -96,7 +101,7 @@ export const AdminDashboardPage: React.FC = () => {
             <h2 className="mt-5 text-2xl font-black tracking-tight text-white sm:text-3xl">{th ? 'ภาพรวมระบบ Network CTF' : 'Network CTF System Overview'}</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">{th ? 'ติดตามผู้เรียน ผลการเรียนรู้ และประสิทธิภาพภารกิจจากข้อมูลจริงในระบบ' : 'Monitor learners, learning outcomes, and mission performance from live project data.'}</p>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500"><Activity className="h-4 w-4 text-emerald-300" />{th ? 'อัปเดตล่าสุด' : 'Updated'} {new Intl.DateTimeFormat(th ? 'th-TH' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(dashboard.generatedAt))}</div>
+          <div className="flex items-center gap-2 text-xs text-slate-500"><Activity className="h-4 w-4 text-emerald-300" />{th ? 'อัปเดตล่าสุด' : 'Updated'} {formatValidDate(dashboard.generatedAt, th ? 'th-TH' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' })}</div>
         </div>
       </section>
 
@@ -165,7 +170,7 @@ export const AdminDashboardPage: React.FC = () => {
               return (
                 <div key={activity.id} className="admin-activity-row flex gap-3 rounded-2xl p-3 transition">
                   <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${meta.color}`}><Icon className="h-4 w-4" /></div>
-                  <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><p className="text-sm font-bold text-slate-200">{meta.label}</p><time className="shrink-0 font-mono text-[9px] text-slate-600">{new Intl.DateTimeFormat(th ? 'th-TH' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(activity.createdAt))}</time></div><p className="mt-1 truncate text-xs text-slate-500"><span className="text-slate-400">{activity.username}</span>{activity.mission ? ` · ${activity.mission}` : ''}</p></div>
+                  <div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><p className="text-sm font-bold text-slate-200">{meta.label}</p><time className="shrink-0 font-mono text-[9px] text-slate-600">{formatValidDate(activity.createdAt, th ? 'th-TH' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time></div><p className="mt-1 truncate text-xs text-slate-500"><span className="text-slate-400">{activity.username}</span>{activity.mission ? ` · ${activity.mission}` : ''}</p></div>
                 </div>
               );
             })}

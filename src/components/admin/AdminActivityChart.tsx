@@ -8,6 +8,12 @@ interface AdminActivityChartProps {
 
 export const AdminActivityChart: React.FC<AdminActivityChartProps> = ({ data, language }) => {
   const gradientId = useId().replace(/:/g, '');
+  const formatWeekday = (value: string) => {
+    const date = new Date(`${value}T12:00:00`);
+    return Number.isNaN(date.getTime())
+      ? '—'
+      : new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-US', { weekday: 'short' }).format(date);
+  };
   const width = 760;
   const height = 220;
   const insetX = 24;
@@ -50,7 +56,7 @@ export const AdminActivityChart: React.FC<AdminActivityChartProps> = ({ data, la
         {data.map((item) => (
           <div key={item.date} className="min-w-0">
             <p className="admin-chart-label text-[10px] font-bold uppercase sm:text-xs">
-              {new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-US', { weekday: 'short' }).format(new Date(`${item.date}T12:00:00`))}
+              {formatWeekday(item.date)}
             </p>
             <p className="admin-chart-value mt-1 font-mono text-xs font-bold sm:text-sm">{item.events}</p>
           </div>
