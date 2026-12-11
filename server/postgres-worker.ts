@@ -1,7 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 
 const { Client, types } = pg;
@@ -82,6 +81,9 @@ async function initialize(): Promise<void> {
 }
 
 async function importSqliteDatabase(sqlitePath: string): Promise<void> {
+  // Load SQLite only on local development. Netlify Functions connect directly
+  // to the already-provisioned Supabase schema and do not need this builtin.
+  const { DatabaseSync } = await import('node:sqlite');
   const sqlite = new DatabaseSync(sqlitePath, { readOnly: true });
   await client.query('BEGIN');
   try {
