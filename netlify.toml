@@ -9,6 +9,12 @@
   SECRETS_SCAN_OMIT_KEYS = "AUTH_PROVIDER"
 
 [[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/api/:splat"
   status = 200
@@ -21,4 +27,5 @@
 
 [functions]
   node_bundler = "esbuild"
+  external_node_modules = ["pg"]
   included_files = ["supabase/schema.sql", "network_ctf.db", "server/postgres-worker.ts"]
