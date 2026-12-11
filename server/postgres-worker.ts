@@ -69,14 +69,9 @@ function withConflictAndReturning(source: string, ignoredInsert: boolean): strin
 
 async function initialize(): Promise<void> {
   await client.connect();
-  if (isNetlifyFunction) {
-    // Preserve the bundled course content on a fresh destination, but avoid
-    // importing local users, sessions, activity, or progress data.
-    const sqlitePath = path.join(workerData.projectRoot, 'network_ctf.db');
-    const missionCount = Number((await client.query('SELECT COUNT(*) AS count FROM public.missions')).rows[0]?.count || 0);
-    if (!missionCount && existsSync(sqlitePath)) await importSqliteDatabase(sqlitePath);
-    return;
-  }
+  // Netlify's function must never run schema changes or bulk data imports in
+  // its 30-second startup window. Provision schema and seed content separately.
+  if (isNetlifyFunction) return;
 
   const schemaPath = path.join(workerData.projectRoot, 'supabase', 'schema.sql');
   await client.query(readFileSync(schemaPath, 'utf8'));

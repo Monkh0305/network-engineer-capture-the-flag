@@ -23,7 +23,7 @@ type QueryMode = 'get' | 'all' | 'run' | 'exec';
 type WorkerReply = { ok: true; value: unknown } | { ok: false; error: string };
 
 const responseBytes = 32 * 1024 * 1024;
-const queryTimeoutMs = 60_000;
+const queryTimeoutMs = process.env.LAMBDA_TASK_ROOT ? 18_000 : 60_000;
 
 class PostgresSyncDatabase implements DatabaseLike {
   private readonly worker: Worker;
