@@ -6,7 +6,7 @@ import { checkDatabaseHealth, databaseProvider } from '../../server/database-pro
 const app = express();
 
 app.use(express.json());
-app.get('/health', async (_req, res) => {
+app.get(['/health', '/api/health'], async (_req, res) => {
   const database = await checkDatabaseHealth();
   const healthy = database.status === 'up';
   res.status(healthy ? 200 : 503).json({

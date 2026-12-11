@@ -83,7 +83,7 @@ The repository already has `netlify.toml` and a Netlify Function that routes
    Supabase callback shown on that provider settings page; the Netlify callback
    is the allowed return URL configured above.
 4. Deploy the site. After any environment variable or redirect URL change,
-   trigger a new deploy. Check `https://your-site.netlify.app/health` for the
+   trigger a new deploy. Check `https://your-site.netlify.app/api/health` for the
    API/database status.
 
 Netlify Functions use temporary storage. Packet Tracer uploads currently saved

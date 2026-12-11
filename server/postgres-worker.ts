@@ -32,8 +32,7 @@ const client = new Client({
 });
 
 // Netlify Functions have a short cold-start window. Their Supabase schema is
-// provisioned before deployment, so do not replay the schema and seed import
-// every time a serverless worker starts.
+// provisioned before deployment, so do not replay schema migrations here.
 const isNetlifyFunction = Boolean(process.env.LAMBDA_TASK_ROOT);
 
 function quoteIdentifier(value: string): string {
@@ -70,7 +69,14 @@ function withConflictAndReturning(source: string, ignoredInsert: boolean): strin
 
 async function initialize(): Promise<void> {
   await client.connect();
-  if (isNetlifyFunction) return;
+  if (isNetlifyFunction) {
+    // Preserve the bundled course content on a fresh destination, but avoid
+    // importing local users, sessions, activity, or progress data.
+    const sqlitePath = path.join(workerData.projectRoot, 'network_ctf.db');
+    const missionCount = Number((await client.query('SELECT COUNT(*) AS count FROM public.missions')).rows[0]?.count || 0);
+    if (!missionCount && existsSync(sqlitePath)) await importSqliteDatabase(sqlitePath);
+    return;
+  }
 
   const schemaPath = path.join(workerData.projectRoot, 'supabase', 'schema.sql');
   await client.query(readFileSync(schemaPath, 'utf8'));
