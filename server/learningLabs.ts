@@ -9,7 +9,8 @@ import { requireAdmin, getAuthenticatedUser } from './auth.ts';
 import { logActivity } from './activity.ts';
 
 export const learningLabsRouter=Router();
-export const learningLabDirectory=process.env.NETLIFY?path.join(os.tmpdir(),'network-ctf-learning-labs'):path.resolve('storage','learning-labs');
+const isServerlessRuntime=Boolean(process.env.LAMBDA_TASK_ROOT||process.env.NETLIFY);
+export const learningLabDirectory=isServerlessRuntime?path.join(os.tmpdir(),'network-ctf-learning-labs'):path.resolve('storage','learning-labs');
 const maxBytes=25*1024*1024;
 const validId=(id:string)=>/^(0[1-9]|1[0-7])$/.test(id);
 interface LabRow { module_id:string;original_filename:string;stored_filename:string;file_size:number;updated_at:string }

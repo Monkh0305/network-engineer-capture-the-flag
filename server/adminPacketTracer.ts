@@ -9,7 +9,8 @@ import { getAuthenticatedUser } from './auth.ts';
 import { db } from './db.ts';
 
 export const MAX_PACKET_TRACER_FILE_SIZE = 25 * 1024 * 1024;
-export const packetTracerStorageDirectory = process.env.NETLIFY
+const isServerlessRuntime = Boolean(process.env.LAMBDA_TASK_ROOT || process.env.NETLIFY);
+export const packetTracerStorageDirectory = isServerlessRuntime
   ? path.join(os.tmpdir(), 'network-ctf-packet-tracer-labs')
   : path.resolve(process.cwd(), 'storage', 'packet-tracer-labs');
 fs.mkdirSync(packetTracerStorageDirectory, { recursive: true });
