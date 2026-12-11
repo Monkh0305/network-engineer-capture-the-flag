@@ -29,8 +29,9 @@ import {
 import { geminiRouter } from './gemini.ts';
 import { competitionsRouter } from './competitions.ts';
 
-// Ensure DB is initialized
-initDatabase();
+// Netlify's Supabase schema is provisioned before deployment. Avoid running
+// synchronous migrations and demo-data seeding during each function cold start.
+if (!process.env.LAMBDA_TASK_ROOT) initDatabase();
 
 export const apiRouter = Router();
 

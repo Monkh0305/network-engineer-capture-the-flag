@@ -28,8 +28,13 @@ const seedImportOrder = [
 const client = new Client({
   connectionString: workerData.connectionString,
   ssl: workerData.connectionString.includes('localhost') ? undefined : { rejectUnauthorized: false },
-  connectionTimeoutMillis: 10_000,
+  connectionTimeoutMillis: 8_000,
 });
+
+// Netlify Functions have a short cold-start window. Their Supabase schema is
+// provisioned before deployment, so do not replay the schema and seed import
+// every time a serverless worker starts.
+const isNetlifyFunction = Boolean(process.env.LAMBDA_TASK_ROOT);
 
 function quoteIdentifier(value: string): string {
   return `"${value.replaceAll('"', '""')}"`;
@@ -65,6 +70,8 @@ function withConflictAndReturning(source: string, ignoredInsert: boolean): strin
 
 async function initialize(): Promise<void> {
   await client.connect();
+  if (isNetlifyFunction) return;
+
   const schemaPath = path.join(workerData.projectRoot, 'supabase', 'schema.sql');
   await client.query(readFileSync(schemaPath, 'utf8'));
 
