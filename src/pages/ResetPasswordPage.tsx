@@ -6,12 +6,27 @@ import { api } from '../services/api';
 import { supabase } from '../services/supabase';
 import './LoginPage.css';
 
-// Reads a Supabase recovery link (#access_token=...&type=recovery). Kept pure for React StrictMode.
-function readRecoveryFromHash(): { accessToken: string; failed: boolean } {
+type RecoveryLink = { accessToken: string; failed: boolean; errorCode: string };
+
+// Reads a Supabase recovery link (#access_token=...&type=recovery or #error_code=...). Kept pure for React StrictMode.
+function readRecoveryFromHash(): RecoveryLink {
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const accessToken = hash.get('type') === 'recovery' ? hash.get('access_token') || '' : '';
   const failed = hash.has('error') || hash.has('error_code');
-  return { accessToken, failed };
+  const errorCode = (hash.get('error_code') || hash.get('error') || '').replace(/[^a-z0-9_]/gi, '').slice(0, 40);
+  return { accessToken, failed, errorCode };
+}
+
+// Captured when this module loads, before the Supabase browser client (detectSessionInUrl) removes the hash.
+// App.tsx can show a loading screen first, so reading the hash on mount may be too late.
+let recoveryAtLoad: RecoveryLink = window.location.pathname === '/reset-password'
+  ? readRecoveryFromHash()
+  : { accessToken: '', failed: false, errorCode: '' };
+
+function takeRecoveryLink(): RecoveryLink {
+  const current = readRecoveryFromHash();
+  if (current.accessToken || current.failed) return current;
+  return recoveryAtLoad;
 }
 
 // True when a Supabase access token came from a recovery link. The server verifies this again.
@@ -31,7 +46,7 @@ export const ResetPasswordPage: React.FC = () => {
   const tr = (th: string, en: string) => (language === 'th' ? th : en);
   const [params] = useSearchParams();
   const [adminToken] = useState(() => params.get('token') || '');
-  const [recovery] = useState(readRecoveryFromHash);
+  const [recovery] = useState(takeRecoveryLink);
   const [recoveryToken, setRecoveryToken] = useState(recovery.accessToken);
   const [checking, setChecking] = useState(!adminToken && !recovery.accessToken && !recovery.failed && Boolean(supabase));
   const [password, setPassword] = useState('');
@@ -43,6 +58,7 @@ export const ResetPasswordPage: React.FC = () => {
 
   // Keep reset tokens (?token= and #access_token=) out of the address bar and browser history.
   useEffect(() => {
+    recoveryAtLoad = { accessToken: '', failed: false, errorCode: '' };
     if (window.location.hash || window.location.search) window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
@@ -123,7 +139,14 @@ export const ResetPasswordPage: React.FC = () => {
               <>
                 <div>
                   <h1 className="login-reset-title">{tr('ลิงก์ใช้ไม่ได้', 'This link cannot be used')}</h1>
-                  <p className="login-panel-lede">{tr('ลิงก์ตั้งรหัสผ่านใหม่ไม่ถูกต้อง หมดอายุ หรือถูกใช้ไปแล้ว ขอลิงก์ใหม่ได้จากปุ่ม "ลืมรหัสผ่าน?" ในหน้าเข้าสู่ระบบ', 'The reset link is invalid, expired or already used. Request a new one with "Forgot password?" on the sign-in page.')}</p>
+                  <p className="login-panel-lede">{tr('ลิงก์ตั้งรหัสผ่านใหม่ไม่ถูกต้อง หมดอายุ หรือถูกใช้ไปแล้ว ขอลิงก์ใหม่ได้จากปุ่ม "ลืมรหัสผ่าน?" ในหน้าเข้าสู่ระบบ และใช้ลิงก์จากอีเมลฉบับล่าสุดเท่านั้น', 'The reset link is invalid, expired or already used. Request a new one with "Forgot password?" on the sign-in page, and use only the latest email.')}</p>
+                  {recovery.errorCode && (
+                    <p className="login-panel-lede">
+                      {recovery.errorCode === 'otp_expired'
+                        ? tr('สาเหตุ: ลิงก์หมดอายุหรือถูกเปิดไปแล้ว', 'Reason: the link has expired or was already opened.')
+                        : tr(`รหัสข้อผิดพลาด: ${recovery.errorCode}`, `Error code: ${recovery.errorCode}`)}
+                    </p>
+                  )}
                 </div>
                 <button type="button" onClick={() => navigate('/login')} className="login-btn login-btn-primary">
                   <span>{tr('ไปหน้าเข้าสู่ระบบ', 'Go to sign in')}</span>
