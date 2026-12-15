@@ -143,6 +143,18 @@ export const api = {
     return request('/api/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) });
   },
 
+  async requestPasswordReset(email: string): Promise<{ success: boolean }> {
+    return request('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+  },
+
+  async resetPasswordWithSupabase(accessToken: string, password: string): Promise<{ success: boolean }> {
+    return request('/api/auth/reset-password/supabase', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ password }),
+    });
+  },
+
   async getAdminMissions(params: Record<string, string | number>): Promise<AdminMissionsResponse> {
     const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
     return request(`/api/admin/missions?${query.toString()}`);

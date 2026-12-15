@@ -58,6 +58,37 @@ export async function getSupabaseUserFromAccessToken(accessToken: string): Promi
   return data.user;
 }
 
+/** Asks Supabase Auth to email a password recovery link that returns to redirectTo. */
+export async function sendSupabasePasswordResetEmail(email: string, redirectTo: string): Promise<void> {
+  const { error } = await getSupabaseAuthClient().auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) throw new Error(error.message);
+}
+
+/** Sets a new password in Supabase Auth; Supabase stores only its own hash. */
+export async function setSupabaseUserPassword(userId: string, password: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().auth.admin.updateUserById(userId, { password });
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * True when an access token was issued by a recovery (reset password) link.
+ * Call only after getSupabaseUserFromAccessToken has verified the token.
+ */
+export function isSupabaseRecoveryToken(accessToken: string): boolean {
+  try {
+    const payload = JSON.parse(Buffer.from(accessToken.split('.')[1] || '', 'base64url').toString('utf8'));
+    return Array.isArray(payload.amr) && payload.amr.some((entry: any) => entry?.method === 'recovery');
+  } catch {
+    return false;
+  }
+}
+
+/** Revokes the recovery session after it has been used. */
+export async function signOutSupabaseSession(accessToken: string): Promise<void> {
+  const { error } = await getSupabaseAdmin().auth.admin.signOut(accessToken);
+  if (error) throw new Error(error.message);
+}
+
 export async function removeSupabaseUser(userId: string): Promise<void> {
   const { error } = await getSupabaseAdmin().auth.admin.deleteUser(userId);
   if (error) throw new Error(error.message);

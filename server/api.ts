@@ -22,7 +22,11 @@ import { adminReportsRouter } from './adminReports.ts';
 import {
   createSupabaseUser,
   getSupabaseUserFromAccessToken,
+  isSupabaseRecoveryToken,
   removeSupabaseUser,
+  sendSupabasePasswordResetEmail,
+  setSupabaseUserPassword,
+  signOutSupabaseSession,
   usesSupabaseAuth,
   verifySupabasePassword,
 } from './supabase.ts';
@@ -273,10 +277,28 @@ apiRouter.post('/api/auth/logout', (req, res) => {
   res.json({ success: true });
 });
 
-apiRouter.post('/api/auth/reset-password', (req, res) => {
+// bcrypt in Supabase Auth accepts at most 72 bytes; the same limit keeps scrypt work bounded.
+const PASSWORD_MAX_LENGTH = 72;
+
+// Stores the new scrypt hash and ends every app session of the user.
+function commitPasswordReset(userId: number, password: string): void {
+  const now = new Date().toISOString();
+  try {
+    db.exec('BEGIN');
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), userId);
+    db.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(userId);
+    endOpenLearningSession(userId, now);
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch { /* transaction was not open */ }
+    throw error;
+  }
+}
+
+apiRouter.post('/api/auth/reset-password', async (req, res) => {
   const { token, password } = req.body;
-  if (typeof token !== 'string' || typeof password !== 'string' || password.length < 8) {
-    return res.status(400).json({ error: 'A valid reset token and password of at least 8 characters are required' });
+  if (typeof token !== 'string' || typeof password !== 'string' || password.length < 8 || password.length > PASSWORD_MAX_LENGTH) {
+    return res.status(400).json({ error: 'A valid reset token and password of 8-72 characters are required' });
   }
 
   const reset = db.prepare(`
@@ -285,18 +307,154 @@ apiRouter.post('/api/auth/reset-password', (req, res) => {
   `).get(hashSessionToken(token)) as { id: number; user_id: number } | undefined;
   if (!reset) return res.status(400).json({ error: 'Reset link is invalid or expired' });
 
+  // Claim the one-time token first so two concurrent requests cannot both use it.
+  const claimed = db.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL')
+    .run(new Date().toISOString(), reset.id);
+  if (Number(claimed.changes) !== 1) return res.status(400).json({ error: 'Reset link is invalid or expired' });
+  const releaseToken = () => db.prepare('UPDATE password_reset_tokens SET used_at = NULL WHERE id = ?').run(reset.id);
+
   try {
-    const now = new Date().toISOString();
-    db.exec('BEGIN');
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), reset.user_id);
-    db.prepare('UPDATE password_reset_tokens SET used_at = ? WHERE id = ?').run(now, reset.id);
-    db.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(reset.user_id);
-    endOpenLearningSession(reset.user_id, now);
-    db.exec('COMMIT');
+    // Login checks Supabase Auth first for linked accounts, so the new password must be set there too.
+    const account = db.prepare('SELECT supabase_user_id FROM users WHERE id = ?').get(reset.user_id) as { supabase_user_id: string | null } | undefined;
+    if (usesSupabaseAuth() && account?.supabase_user_id) {
+      try {
+        await setSupabaseUserPassword(account.supabase_user_id, password);
+      } catch (error: any) {
+        releaseToken();
+        return res.status(400).json({ error: error.message });
+      }
+    }
+    try {
+      commitPasswordReset(reset.user_id, password);
+    } catch (error) {
+      releaseToken();
+      throw error;
+    }
     logActivity(reset.user_id, 'PASSWORD_RESET_COMPLETED', 'user', reset.user_id);
     return res.json({ success: true });
   } catch (error: any) {
-    try { db.exec('ROLLBACK'); } catch { /* transaction was not open */ }
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+// Small in-memory limiter for reset emails. Supabase Auth also rate-limits recovery emails.
+const passwordResetRequests = new Map<string, number[]>();
+const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
+const PASSWORD_RESET_MAX_REQUESTS = 5;
+
+function allowPasswordResetRequest(key: string): boolean {
+  const now = Date.now();
+  const recent = (passwordResetRequests.get(key) || []).filter((time) => now - time < PASSWORD_RESET_WINDOW_MS);
+  if (recent.length >= PASSWORD_RESET_MAX_REQUESTS) {
+    passwordResetRequests.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  passwordResetRequests.set(key, recent);
+  if (passwordResetRequests.size > 5000) {
+    for (const [entryKey, times] of passwordResetRequests) {
+      if (times.every((time) => now - time >= PASSWORD_RESET_WINDOW_MS)) passwordResetRequests.delete(entryKey);
+    }
+  }
+  return true;
+}
+
+// The recovery link must return to a URL listed exactly in Supabase Auth > URL Configuration > Redirect URLs.
+// Never built from the request's Host header, which a caller controls.
+function passwordResetRedirectUrl(): string | null {
+  const explicit = process.env.PASSWORD_RESET_REDIRECT_URL?.trim();
+  if (explicit) return explicit;
+  const origins = (process.env.APP_ORIGINS || '').split(',').map((origin) => origin.trim().replace(/\/$/, '')).filter(Boolean);
+  const origin = origins.find((value) => value.startsWith('https://'))
+    || (process.env.NODE_ENV !== 'production' ? origins.find((value) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(value)) : undefined);
+  return origin ? `${origin}/reset-password` : null;
+}
+
+// Netlify sets x-nf-client-connection-ip itself; without it fall back to Express' socket address.
+function clientIp(req: Request): string | null {
+  return req.get('x-nf-client-connection-ip')?.trim() || req.ip || null;
+}
+
+const PASSWORD_RESET_MIN_RESPONSE_MS = 1200;
+
+apiRouter.post('/api/auth/forgot-password', async (req, res) => {
+  const identifier = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  if (!identifier || identifier.length > 254) {
+    return res.status(400).json({ error: 'Email or username is required' });
+  }
+  const redirectTo = passwordResetRedirectUrl();
+  if (!usesSupabaseAuth() || !redirectTo) {
+    return res.status(503).json({ error: 'Password reset email is not available. Ask an administrator for a reset link.' });
+  }
+  const ip = clientIp(req);
+  if ((ip && !allowPasswordResetRequest(`ip:${ip}`)) || !allowPasswordResetRequest(`id:${identifier.toLowerCase()}`)) {
+    return res.status(429).json({ error: 'Too many reset requests. Please try again later.' });
+  }
+
+  // Answer after the same minimum time whether or not the account exists, so timing does not reveal it.
+  const startedAt = Date.now();
+  const respondEvenly = async (status: number, body: object) => {
+    const wait = PASSWORD_RESET_MIN_RESPONSE_MS - (Date.now() - startedAt);
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    return res.status(status).json(body);
+  };
+
+  try {
+    const user = db.prepare('SELECT id, email, is_active FROM users WHERE email = ? OR username = ?')
+      .get(identifier.toLowerCase(), identifier) as { id: number; email: string; is_active: number } | undefined;
+    if (user && user.is_active === 1) {
+      try {
+        await sendSupabasePasswordResetEmail(user.email, redirectTo);
+        logActivity(user.id, 'PASSWORD_RESET_REQUESTED', 'user', user.id);
+      } catch (error: any) {
+        // Same response either way, so the endpoint does not reveal which accounts exist.
+        console.error('Password reset email failed:', error.message);
+      }
+    }
+    return respondEvenly(200, { success: true });
+  } catch (error: any) {
+    return respondEvenly(500, { error: 'Could not process the reset request' });
+  }
+});
+
+// Completes a reset that started from the Supabase recovery email.
+apiRouter.post('/api/auth/reset-password/supabase', async (req, res) => {
+  try {
+    if (!usesSupabaseAuth()) {
+      return res.status(503).json({ error: 'Supabase authentication is not configured' });
+    }
+    const { password } = req.body;
+    if (typeof password !== 'string' || password.length < 8 || password.length > PASSWORD_MAX_LENGTH) {
+      return res.status(400).json({ error: 'A password of 8-72 characters is required' });
+    }
+    const authorization = req.header('authorization');
+    const accessToken = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    if (!accessToken) return res.status(401).json({ error: 'Reset link is invalid or expired' });
+
+    let supabaseUserId: string;
+    try {
+      supabaseUserId = (await getSupabaseUserFromAccessToken(accessToken)).id;
+    } catch {
+      return res.status(401).json({ error: 'Reset link is invalid or expired' });
+    }
+    if (!isSupabaseRecoveryToken(accessToken)) {
+      return res.status(403).json({ error: 'A password reset link is required' });
+    }
+
+    const user = db.prepare('SELECT id, is_active FROM users WHERE supabase_user_id = ?').get(supabaseUserId) as { id: number; is_active: number } | undefined;
+    if (!user) return res.status(404).json({ error: 'No account is linked to this reset link' });
+    if (user.is_active !== 1) return res.status(403).json({ error: 'This account is disabled' });
+
+    try {
+      await setSupabaseUserPassword(supabaseUserId, password);
+    } catch (error: any) {
+      return res.status(400).json({ error: error.message });
+    }
+    commitPasswordReset(user.id, password);
+    try { await signOutSupabaseSession(accessToken); } catch { /* password already changed */ }
+    logActivity(user.id, 'PASSWORD_RESET_COMPLETED', 'user', user.id, { method: 'email' });
+    return res.json({ success: true });
+  } catch (error: any) {
     return res.status(500).json({ error: error.message });
   }
 });

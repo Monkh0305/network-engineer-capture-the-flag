@@ -1,9 +1,30 @@
 import React, { useState } from 'react';
-import { Network, Terminal, ShieldAlert, Flag, ArrowRight, CheckCircle2, Lock, Mail, User as UserIcon, Languages } from 'lucide-react';
+import { Network, Terminal, ShieldAlert, Flag, ArrowRight, ArrowLeft, CheckCircle2, Lock, Mail, User as UserIcon, Languages, Eye, EyeOff } from 'lucide-react';
 import { User } from '../types';
 import { useLanguage } from '../context/LanguageContext';
-import { apiUrl } from '../services/api';
+import { api, apiUrl } from '../services/api';
 import { supabase } from '../services/supabase';
+import './LoginPage.css';
+
+// Decorative topology: one healthy uplink, one faulty access link to locate.
+const LoginTopology: React.FC = () => (
+  <svg viewBox="0 0 360 150" aria-hidden="true" focusable="false">
+    <line className="lt-link lt-link-up" x1="180" y1="30" x2="90" y2="78" />
+    <line className="lt-link" x1="180" y1="30" x2="270" y2="78" />
+    <line className="lt-link" x1="90" y1="78" x2="40" y2="124" />
+    <line className="lt-link" x1="90" y1="78" x2="140" y2="124" />
+    <line className="lt-link-down" x1="270" y1="78" x2="225" y2="124" />
+    <line className="lt-link" x1="270" y1="78" x2="320" y2="124" />
+    <rect className="lt-node lt-node-core" x="156" y="16" width="48" height="28" rx="6" />
+    <text className="lt-label" x="180" y="33" textAnchor="middle">R1</text>
+    {[{ x: 90, l: 'SW1' }, { x: 270, l: 'SW2' }].map(({ x, l }) => (
+      <g key={l}><rect className="lt-node" x={x - 24} y="66" width="48" height="24" rx="5" /><text className="lt-label" x={x} y="81" textAnchor="middle">{l}</text></g>
+    ))}
+    {[{ x: 40, l: 'PC1' }, { x: 140, l: 'PC2' }, { x: 225, l: 'PC3' }, { x: 320, l: 'SRV' }].map(({ x, l }) => (
+      <g key={l}><rect className="lt-node" x={x - 20} y="114" width="40" height="22" rx="5" /><text className="lt-label" x={x} y="128" textAnchor="middle">{l}</text></g>
+    ))}
+  </svg>
+);
 
 interface LoginPageProps {
   onLoginSuccess: (user: User) => void;
@@ -17,6 +38,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [password, setPassword] = useState('demo123');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const tr = (th: string, en: string) => (language === 'th' ? th : en);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,26 +74,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     }
   };
 
-  const handleQuickDemoLogin = async () => {
-    setEmail('student@capstone.edu');
-    setPassword('demo123');
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
     setLoading(true);
     try {
-      const res = await fetch(apiUrl('/api/auth/login'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email: 'student@capstone.edu', password: 'demo123' })
-      });
-      const data = await res.json();
-      if (res.ok && data.user) {
-        onLoginSuccess(data.user);
+      await api.requestPasswordReset(email);
+      setResetSent(true);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (/not available/i.test(message)) {
+        setError(tr('ระบบนี้ยังส่งอีเมลตั้งรหัสผ่านใหม่ไม่ได้ กรุณาติดต่อผู้ดูแลระบบเพื่อขอลิงก์ตั้งรหัสผ่านใหม่', 'Reset emails are not available here. Please ask an administrator for a reset link.'));
+      } else if (/too many/i.test(message)) {
+        setError(tr('ขอลิงก์บ่อยเกินไป กรุณารอประมาณ 15 นาทีแล้วลองใหม่', 'Too many requests. Please wait about 15 minutes and try again.'));
+      } else {
+        setError(tr('ส่งลิงก์ไม่สำเร็จ กรุณาลองใหม่ภายหลัง หรือติดต่อผู้ดูแลระบบ', 'Could not send the reset link. Please try again later or contact an administrator.'));
       }
-    } catch (e) {
-      console.error(e);
     } finally {
       setLoading(false);
     }
+  };
+
+  const openForgot = (open: boolean) => {
+    setForgotMode(open);
+    setResetSent(false);
+    setError(null);
   };
 
   const handleGoogleLogin = async () => {
@@ -92,245 +122,214 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#0B0F14] text-[#F4F6F8] flex items-center justify-center p-4 md:p-8 relative overflow-hidden">
-      {/* Background Cyber Glow & Grid */}
-      <div 
-        className="absolute inset-0 opacity-10 pointer-events-none"
-        style={{
-          backgroundImage: `radial-gradient(#263241 1px, transparent 1px)`,
-          backgroundSize: '32px 32px'
-        }}
-      />
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#00C2FF]/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-[#F5C542]/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="login-page">
+      <div className="login-frame">
+        <section className="login-intro" aria-labelledby="login-heading">
+          <div className="login-topbar">
+            <div className="login-brand">
+              <span className="login-brand-mark"><Network className="w-5 h-5" aria-hidden="true" /></span>
+              <div className="min-w-0">
+                <div className="login-brand-name">{t('login.title')}</div>
+                <div className="login-brand-sub">{t('login.subtitle')}</div>
+              </div>
+            </div>
+            <button
+              id="login-lang-switch"
+              type="button"
+              onClick={toggleLanguage}
+              className="login-lang"
+              aria-label={tr('ไทย / EN – เปลี่ยนภาษาเป็นภาษาอังกฤษ', 'ไทย / EN – Switch language to Thai')}
+            >
+              <Languages className="w-4 h-4" aria-hidden="true" />
+              <span data-active={language === 'th'}>ไทย</span>
+              <span className="login-lang-sep" aria-hidden="true">/</span>
+              <span data-active={language === 'en'}>EN</span>
+            </button>
+          </div>
 
-      {/* Main Card Container */}
-      <div className="w-full max-w-5xl bg-[#111820] border border-[#263241] rounded-2xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 z-10">
-        
-        {/* Left Section: Branding & Highlights (7 cols) */}
-        <div className="lg:col-span-7 p-5 sm:p-8 md:p-12 border-b lg:border-b-0 lg:border-r border-[#263241] flex flex-col justify-between space-y-8 bg-gradient-to-br from-[#111820] via-[#111820] to-[#161F29]">
-          <div>
-            {/* Top row with Logo and Language Toggle */}
-            <div className="flex flex-col items-start gap-3 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#161F29] border border-[#F5C542]/40 flex items-center justify-center text-[#F5C542] shadow-md">
-                  <Network className="w-6 h-6" />
-                </div>
+          <div className="login-headline">
+            <h1 id="login-heading">{t('login.hero_heading')}</h1>
+            <p>{t('login.hero_desc')}</p>
+          </div>
+
+          <figure className="login-topology">
+            <LoginTopology />
+            <figcaption><i aria-hidden="true" />{tr('ค้นหาลิงก์ที่ผิดปกติ วิเคราะห์สาเหตุ แล้วส่ง FLAG', 'Find the faulty link, trace the root cause, capture the flag')}</figcaption>
+          </figure>
+
+          <ul className="login-features">
+            <li><Terminal className="w-4 h-4" aria-hidden="true" /><div><strong>{t('login.feat_labs_title')}</strong><span>{t('login.feat_labs_desc')}</span></div></li>
+            <li><ShieldAlert className="w-4 h-4" aria-hidden="true" /><div><strong>{t('login.feat_troubleshoot_title')}</strong><span>{t('login.feat_troubleshoot_desc')}</span></div></li>
+            <li><Flag className="w-4 h-4" aria-hidden="true" /><div><strong>{t('login.feat_ctf_title')}</strong><span>{t('login.feat_ctf_desc')}</span></div></li>
+          </ul>
+
+          <p className="login-research">{t('login.research_tag')}</p>
+        </section>
+
+        <main className="login-panel">
+          <div className="login-panel-inner">
+            {forgotMode ? (
+              <>
                 <div>
-                  <div className="font-extrabold text-base tracking-wide text-[#F4F6F8] flex items-center gap-1.5">
-                    <span>{t('login.title')}</span>
-                  </div>
-                  <div className="text-xs text-[#8D9BA8] font-mono">{t('login.subtitle')}</div>
+                  <h2>{tr('ลืมรหัสผ่าน', 'Reset your password')}</h2>
+                  <p className="login-panel-lede">{tr('กรอกชื่อผู้ใช้หรืออีเมล เราจะส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่อีเมลของบัญชี', 'Enter your username or email and we will email you a link to set a new password.')}</p>
                 </div>
-              </div>
 
-              {/* Language Switcher */}
-              <button
-                id="login-lang-switch"
-                onClick={toggleLanguage}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#161F29] hover:bg-[#263241] border border-[#263241] hover:border-[#F5C542]/50 text-xs font-mono font-bold transition-all text-[#F4F6F8]"
-              >
-                <Languages className="w-4 h-4 text-[#F5C542]" />
-                <span className={language === 'th' ? 'text-[#F5C542]' : 'text-[#8D9BA8]'}>ไทย</span>
-                <span className="text-[#263241]">/</span>
-                <span className={language === 'en' ? 'text-[#00C2FF]' : 'text-[#8D9BA8]'}>EN</span>
-              </button>
+                {resetSent ? (
+                  <div className="login-notice" role="status">
+                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                    <p>{tr('ถ้ามีบัญชีนี้ในระบบ เราได้ส่งลิงก์ไปที่อีเมลแล้ว ลิงก์ใช้ได้ครั้งเดียว กรุณาตรวจกล่องจดหมายและโฟลเดอร์สแปม', 'If an account exists, we have emailed it a reset link. The link works once; check your inbox and spam folder.')}</p>
+                  </div>
+                ) : (
+                  <form onSubmit={handleForgotSubmit} className="login-form">
+                    <div className="login-field">
+                      <label htmlFor="login-reset-email">{tr('ชื่อผู้ใช้หรืออีเมล', 'Username or email')}</label>
+                      <div className="login-input">
+                        <Mail className="w-4 h-4" aria-hidden="true" />
+                        <input
+                          id="login-reset-email"
+                          type="text"
+                          required
+                          autoFocus
+                          autoComplete="username"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="student@university.edu"
+                        />
+                      </div>
+                    </div>
+
+                    {error && <div className="login-error" role="alert">{error}</div>}
+
+                    <button id="reset-request-btn" type="submit" disabled={loading} className="login-btn login-btn-primary">
+                      <span>{loading ? tr('กำลังส่ง...', 'Sending...') : tr('ส่งลิงก์ตั้งรหัสผ่านใหม่', 'Send reset link')}</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </form>
+                )}
+
+                <button type="button" onClick={() => openForgot(false)} className="login-btn login-btn-secondary">
+                  <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                  <span>{tr('กลับไปหน้าเข้าสู่ระบบ', 'Back to sign in')}</span>
+                </button>
+              </>
+            ) : (
+            <>
+            <div>
+              <h2>{isRegister ? tr('สร้างบัญชีผู้เรียน', 'Create your account') : tr('ยินดีต้อนรับกลับมา', 'Welcome back')}</h2>
+              <p className="login-panel-lede">{isRegister ? tr('สมัครเพื่อเริ่มภารกิจแรกและเก็บ XP', 'Sign up to start your first mission and earn XP.') : tr('เข้าสู่ระบบเพื่อทำภารกิจต่อจากที่ค้างไว้', 'Sign in to continue where you left off.')}</p>
             </div>
 
-            {/* Headline & Description */}
-            <div className="mt-8 space-y-3">
-              <h1 className="text-2xl md:text-3xl font-extrabold text-[#F4F6F8] leading-tight">
-                {t('login.hero_heading')}
-              </h1>
-              <p className="text-sm text-[#8D9BA8] leading-relaxed max-w-lg">
-                {t('login.hero_desc')}
-              </p>
-            </div>
-          </div>
-
-          {/* Three Feature Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-[#0B0F14]/70 border border-[#263241] space-y-2">
-              <div className="w-7 h-7 rounded-lg bg-[#00C2FF]/10 border border-[#00C2FF]/30 flex items-center justify-center text-[#00C2FF]">
-                <Terminal className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-bold text-[#F4F6F8]">{t('login.feat_labs_title')}</div>
-              <div className="text-[11px] text-[#8D9BA8] leading-snug">
-                {t('login.feat_labs_desc')}
-              </div>
+            <div className="login-switch" role="group" aria-label={tr('เลือกการเข้าสู่ระบบหรือสมัครสมาชิก', 'Choose sign in or register')}>
+              <button type="button" aria-pressed={!isRegister} onClick={() => setIsRegister(false)}>{t('login.tab_login')}</button>
+              <button type="button" aria-pressed={isRegister} onClick={() => setIsRegister(true)}>{t('login.tab_register')}</button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#0B0F14]/70 border border-[#263241] space-y-2">
-              <div className="w-7 h-7 rounded-lg bg-[#F5C542]/10 border border-[#F5C542]/30 flex items-center justify-center text-[#F5C542]">
-                <ShieldAlert className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-bold text-[#F4F6F8]">{t('login.feat_troubleshoot_title')}</div>
-              <div className="text-[11px] text-[#8D9BA8] leading-snug">
-                {t('login.feat_troubleshoot_desc')}
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-[#0B0F14]/70 border border-[#263241] space-y-2">
-              <div className="w-7 h-7 rounded-lg bg-[#2ECC71]/10 border border-[#2ECC71]/30 flex items-center justify-center text-[#2ECC71]">
-                <Flag className="w-4 h-4" />
-              </div>
-              <div className="text-xs font-bold text-[#F4F6F8]">{t('login.feat_ctf_title')}</div>
-              <div className="text-[11px] text-[#8D9BA8] leading-snug">
-                {t('login.feat_ctf_desc')}
-              </div>
-            </div>
-          </div>
-
-          <div className="text-xs text-[#8D9BA8] font-mono flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#2ECC71] inline-block animate-pulse"></span>
-            <span>{t('login.research_tag')}</span>
-          </div>
-        </div>
-
-        {/* Right Section: Auth Form (5 cols) */}
-        <div className="lg:col-span-5 p-5 sm:p-8 md:p-10 flex flex-col justify-center space-y-6 bg-[#111820]">
-          {/* Form Tabs */}
-          <div className="flex border-b border-[#263241]">
-            <button
-              type="button"
-              onClick={() => setIsRegister(false)}
-              className={`pb-3 text-xs font-bold transition-all mr-6 relative ${
-                !isRegister ? 'text-[#F5C542]' : 'text-[#8D9BA8] hover:text-[#F4F6F8]'
-              }`}
-            >
-              <span>{t('login.tab_login')}</span>
-              {!isRegister && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#F5C542]" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsRegister(true)}
-              className={`pb-3 text-xs font-bold transition-all relative ${
-                isRegister ? 'text-[#F5C542]' : 'text-[#8D9BA8] hover:text-[#F4F6F8]'
-              }`}
-            >
-              <span>{t('login.tab_register')}</span>
+            <form onSubmit={handleSubmit} className="login-form">
               {isRegister && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#F5C542]" />
+                <div className="login-field">
+                  <label htmlFor="login-username">{t('login.username')}</label>
+                  <div className="login-input">
+                    <UserIcon className="w-4 h-4" aria-hidden="true" />
+                    <input
+                      id="login-username"
+                      type="text"
+                      required
+                      minLength={3}
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="e.g. net_cadet24"
+                    />
+                  </div>
+                </div>
               )}
-            </button>
-          </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {isRegister && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#8D9BA8]">{t('login.username')}</label>
-                <div className="relative">
-                  <UserIcon className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#8D9BA8]" />
+              <div className="login-field">
+                <label htmlFor="login-email">{isRegister ? t('login.email') : tr('ชื่อผู้ใช้หรืออีเมล', 'Username or email')}</label>
+                <div className="login-input">
+                  {isRegister ? <Mail className="w-4 h-4" aria-hidden="true" /> : <UserIcon className="w-4 h-4" aria-hidden="true" />}
                   <input
-                    type="text"
+                    id="login-email"
+                    type={isRegister ? 'email' : 'text'}
                     required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="e.g. net_cadet24"
-                    className="w-full bg-[#0B0F14] border border-[#263241] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F4F6F8] focus:outline-none focus:border-[#F5C542]"
+                    autoComplete={isRegister ? 'email' : 'username'}
+                    inputMode={isRegister ? 'email' : 'text'}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={isRegister ? 'student@university.edu' : tr('ชื่อผู้ใช้ หรือ student@university.edu', 'username or student@university.edu')}
                   />
                 </div>
               </div>
-            )}
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[#8D9BA8]">{t('login.email')}</label>
-              <div className="relative">
-                <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#8D9BA8]" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@university.edu"
-                  className="w-full bg-[#0B0F14] border border-[#263241] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F4F6F8] focus:outline-none focus:border-[#F5C542]"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-[#8D9BA8]">{t('login.password')}</label>
-                {!isRegister && (
+              <div className="login-field">
+                <div className="login-field-head">
+                  <label htmlFor="login-password">{t('login.password')}</label>
+                  {!isRegister && (
+                    <button
+                      type="button"
+                      onClick={() => openForgot(true)}
+                      className="login-link"
+                    >
+                      {t('login.forgot_pwd')}
+                    </button>
+                  )}
+                </div>
+                <div className="login-input login-input-has-action">
+                  <Lock className="w-4 h-4" aria-hidden="true" />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={isRegister ? 8 : undefined}
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                  />
                   <button
                     type="button"
-                    onClick={() => alert(language === 'th' ? 'สำหรับผู้ทดสอบโครงงาน รหัสผ่านคือ: demo123' : 'For capstone demo, password is: demo123')}
-                    className="text-[11px] text-[#00C2FF] hover:underline"
+                    className="login-reveal"
+                    onClick={() => setShowPassword((value) => !value)}
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? tr('ซ่อนรหัสผ่าน', 'Hide password') : tr('แสดงรหัสผ่าน', 'Show password')}
                   >
-                    {t('login.forgot_pwd')}
+                    {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
-                )}
+                </div>
               </div>
-              <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#8D9BA8]" />
-                <input
-                  type="password"
-                  required
-                  minLength={isRegister ? 8 : undefined}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full bg-[#0B0F14] border border-[#263241] rounded-lg pl-9 pr-3 py-2 text-xs text-[#F4F6F8] focus:outline-none focus:border-[#F5C542]"
-                />
-              </div>
-            </div>
 
-            {error && (
-              <div className="p-2.5 rounded bg-[#FF5252]/10 border border-[#FF5252]/40 text-xs text-[#FF5252]">
-                {error}
-              </div>
+              {error && <div className="login-error" role="alert">{error}</div>}
+
+              <button id="auth-submit-btn" type="submit" disabled={loading} className="login-btn login-btn-primary">
+                <span>{loading ? (language === 'th' ? 'กำลังยืนยันข้อมูล...' : 'Authenticating...') : isRegister ? t('login.btn_register') : t('login.btn_login')}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </form>
+
+            <div className="login-divider">{tr('หรือ', 'OR')}</div>
+
+            <button id="google-login-btn" type="button" onClick={handleGoogleLogin} disabled={loading} className="login-btn login-btn-secondary">
+              <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z" />
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z" />
+              </svg>
+              <span>{language === 'th' ? 'เข้าสู่ระบบด้วย Google' : 'Continue with Google'}</span>
+            </button>
+
+            </>
             )}
-
-            <button
-              id="auth-submit-btn"
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 px-4 rounded-lg bg-[#F5C542] text-[#0B0F14] font-bold text-xs hover:bg-[#F5C542]/90 transition-all shadow-[0_0_15px_rgba(245,197,66,0.25)] flex items-center justify-center gap-2"
-            >
-              <span>{loading ? (language === 'th' ? 'กำลังยืนยันข้อมูล...' : 'Authenticating...') : isRegister ? t('login.btn_register') : t('login.btn_login')}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-[#263241]" />
-            <span className="mx-3 text-[10px] font-mono text-[#8D9BA8]">OR</span>
-            <div className="flex-grow border-t border-[#263241]" />
           </div>
-
-          <button
-            id="google-login-btn"
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={loading}
-            className="w-full rounded-lg border border-[#263241] bg-white px-4 py-2.5 text-xs font-bold text-[#18212b] transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2"
-          >
-            <span aria-hidden="true" className="text-sm font-extrabold text-[#4285F4]">G</span>
-            <span>{language === 'th' ? 'เข้าสู่ระบบด้วย Google' : 'Continue with Google'}</span>
-          </button>
-
-          {/* Quick Demo Access for Capstone Evaluators */}
-          <div className="pt-2 border-t border-[#263241]/70 space-y-2">
-            <div className="text-[11px] text-[#8D9BA8] text-center font-mono">
-              {t('login.quick_demo')}
-            </div>
-            <button
-              type="button"
-              id="demo-student-login-btn"
-              onClick={handleQuickDemoLogin}
-              disabled={loading}
-              className="w-full py-2 px-3 rounded-lg bg-[#161F29] hover:bg-[#263241] text-[#00C2FF] border border-[#263241] text-xs font-mono font-semibold transition-colors flex items-center justify-center gap-2"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{t('login.btn_demo')}</span>
-            </button>
-          </div>
-        </div>
-
+        </main>
       </div>
     </div>
   );
