@@ -68,7 +68,8 @@ export const AdminDashboardPage: React.FC = () => {
     { label: th ? 'ธงที่ยึดได้ทั้งหมด' : 'Flags Captured', value: dashboard.kpis.totalFlagsCaptured.toLocaleString(), note: th ? 'ธงที่ผ่านการตรวจสอบสำเร็จ' : 'Successfully verified flags', icon: Flag, tone: 'rose' as const },
   ];
 
-  const activityMeta: Record<AdminDashboardData['recentActivity'][number]['eventType'], { icon: typeof Activity; label: string; color: string }> = {
+  // Keyed by string: the server adds new event types over time (server/activity.ts); unknown ones use activityFallback.
+  const activityMeta: Record<string, { icon: typeof Activity; label: string; color: string }> = {
     LOGIN: { icon: LogIn, label: th ? 'เข้าสู่ระบบ' : 'User logged in', color: 'text-cyan-300 bg-cyan-400/10 border-cyan-300/20' },
     LOGOUT: { icon: LogIn, label: th ? 'ออกจากระบบ' : 'User logged out', color: 'text-slate-300 bg-slate-400/10 border-slate-300/20' },
     MISSION_STARTED: { icon: Target, label: th ? 'เริ่มภารกิจ' : 'Mission started', color: 'text-blue-300 bg-blue-400/10 border-blue-300/20' },
@@ -86,7 +87,24 @@ export const AdminDashboardPage: React.FC = () => {
     PASSWORD_RESET_REQUESTED: { icon: ShieldCheck, label: th ? 'สร้างลิงก์ Reset Password' : 'Password reset requested', color: 'text-cyan-300 bg-cyan-400/10 border-cyan-300/20' },
     PASSWORD_RESET_COMPLETED: { icon: ShieldCheck, label: th ? 'เปลี่ยน Password สำเร็จ' : 'Password reset completed', color: 'text-emerald-300 bg-emerald-400/10 border-emerald-300/20' },
     PROGRESS_RESET: { icon: BookOpenCheck, label: th ? 'รีเซ็ตความคืบหน้า' : 'Learning progress reset', color: 'text-red-300 bg-red-400/10 border-red-300/20' },
+    PACKET_TRACER_UPLOADED: { icon: BookOpenCheck, label: th ? 'อัปโหลดแล็บ Packet Tracer' : 'Packet Tracer lab uploaded', color: 'text-cyan-300 bg-cyan-400/10 border-cyan-300/20' },
+    PACKET_TRACER_REPLACED: { icon: BookOpenCheck, label: th ? 'แทนที่ไฟล์แล็บ Packet Tracer' : 'Packet Tracer lab replaced', color: 'text-cyan-300 bg-cyan-400/10 border-cyan-300/20' },
+    PACKET_TRACER_REMOVED: { icon: BookOpenCheck, label: th ? 'ลบไฟล์แล็บ Packet Tracer' : 'Packet Tracer lab removed', color: 'text-red-300 bg-red-400/10 border-red-300/20' },
+    ADMIN_USER_UPDATED: { icon: Users, label: th ? 'ผู้ดูแลแก้ไขข้อมูลผู้ใช้' : 'User updated by admin', color: 'text-violet-300 bg-violet-400/10 border-violet-300/20' },
+    ADMIN_MISSION_CREATED: { icon: Target, label: th ? 'สร้างภารกิจใหม่' : 'Mission created', color: 'text-blue-300 bg-blue-400/10 border-blue-300/20' },
+    ADMIN_MISSION_UPDATED: { icon: Target, label: th ? 'แก้ไขภารกิจ' : 'Mission updated', color: 'text-blue-300 bg-blue-400/10 border-blue-300/20' },
+    ADMIN_MISSION_DELETED: { icon: Target, label: th ? 'ลบภารกิจ' : 'Mission deleted', color: 'text-red-300 bg-red-400/10 border-red-300/20' },
+    ADMIN_FILE_UPLOADED: { icon: BookOpenCheck, label: th ? 'อัปโหลดไฟล์' : 'File uploaded', color: 'text-cyan-300 bg-cyan-400/10 border-cyan-300/20' },
+    ADMIN_VARIANT_CREATED: { icon: Target, label: th ? 'สร้างโจทย์รูปแบบใหม่ (Variant)' : 'Mission variant created', color: 'text-blue-300 bg-blue-400/10 border-blue-300/20' },
+    ADMIN_VARIANT_UPDATED: { icon: Target, label: th ? 'แก้ไขโจทย์รูปแบบ (Variant)' : 'Mission variant updated', color: 'text-blue-300 bg-blue-400/10 border-blue-300/20' },
+    ADMIN_VARIANT_DELETED: { icon: Target, label: th ? 'ลบโจทย์รูปแบบ (Variant)' : 'Mission variant deleted', color: 'text-red-300 bg-red-400/10 border-red-300/20' },
+    FLAG_OTHER_VARIANT_SUBMITTED: { icon: Flag, label: th ? 'ส่ง Flag ของโจทย์รูปแบบอื่น' : 'Flag from another variant submitted', color: 'text-amber-300 bg-amber-400/10 border-amber-300/20' },
+    COMPETITION_DISQUALIFIED: { icon: ShieldCheck, label: th ? 'ตัดสิทธิ์ผู้แข่งขัน' : 'Competitor disqualified', color: 'text-red-300 bg-red-400/10 border-red-300/20' },
+    COMPETITION_DISQUALIFICATION_REVOKED: { icon: ShieldCheck, label: th ? 'ยกเลิกการตัดสิทธิ์' : 'Disqualification revoked', color: 'text-emerald-300 bg-emerald-400/10 border-emerald-300/20' },
+    MODULE_PRETEST_COMPLETED: { icon: Gauge, label: th ? 'ทำแบบทดสอบก่อนเรียนรายบท' : 'Module pre-test completed', color: 'text-violet-300 bg-violet-400/10 border-violet-300/20' },
+    MODULE_POSTTEST_COMPLETED: { icon: Gauge, label: th ? 'ทำแบบทดสอบหลังเรียนรายบท' : 'Module post-test completed', color: 'text-emerald-300 bg-emerald-400/10 border-emerald-300/20' },
   };
+  const activityFallback = { icon: Activity, label: th ? 'กิจกรรมในระบบ' : 'System activity', color: 'text-slate-300 bg-slate-400/10 border-slate-300/20' };
   const visibleRecentActivity = dashboard.recentActivity.filter((activity) => !['PRETEST_COMPLETED', 'POSTTEST_COMPLETED'].includes(activity.eventType));
 
   const panel = 'admin-panel rounded-3xl border p-5 shadow-2xl backdrop-blur-xl sm:p-6';
@@ -165,7 +183,7 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="mt-5 space-y-1">
             {visibleRecentActivity.length === 0 && <p className="rounded-2xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-500">{th ? 'ยังไม่มีกิจกรรมในระบบ' : 'No activity yet'}</p>}
             {visibleRecentActivity.map((activity) => {
-              const meta = activityMeta[activity.eventType];
+              const meta = activityMeta[activity.eventType] ?? { ...activityFallback, label: `${activityFallback.label} · ${String(activity.eventType)}` };
               const Icon = meta.icon;
               return (
                 <div key={activity.id} className="admin-activity-row flex gap-3 rounded-2xl p-3 transition">

@@ -13,7 +13,13 @@ import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } fr
 import { closeStaleLearningSessions, endOpenLearningSession, logActivity } from './activity.ts';
 import { adminUsersRouter } from './adminUsers.ts';
 import { adminMissionsRouter } from './adminMissions.ts';
-import { adminPacketTracerRouter, getStoredLabForMission, sendStoredLab } from './adminPacketTracer.ts';
+import { adminPacketTracerRouter, getStoredLabForMission, sendStoredFile, sendStoredLab } from './adminPacketTracer.ts';
+import { adminVariantsRouter } from './adminVariants.ts';
+import { assignVariant, checkVariantFlag, getAssignedVariant, logFlagSubmission, missionHasActiveVariants, toPublicVariant } from './variants.ts';
+import { FlagConfigError, normalizeFlag } from './flags.ts';
+import { MODULE_ID_PATTERN } from './moduleAssessments.ts';
+import type { ActivityEventType } from './activity.ts';
+import { allowFlagSubmission } from './rate-limit.ts';
 import { adminLearningPathsRouter } from './adminLearningPaths.ts';
 import { adminAchievementsRouter } from './adminAchievements.ts';
 import { adminAssessmentsRouter } from './adminAssessments.ts';
@@ -32,6 +38,7 @@ import {
 } from './supabase.ts';
 import { geminiRouter } from './gemini.ts';
 import { competitionsRouter } from './competitions.ts';
+import { moduleAssessmentsRouter } from './moduleAssessments.ts';
 
 // Netlify's Supabase schema is provisioned before deployment. Avoid running
 // synchronous migrations and demo-data seeding during each function cold start.
@@ -66,7 +73,7 @@ apiRouter.get('/api/learning/modules/progress', requireAuth, (req, res) => {
 
 apiRouter.put('/api/learning/modules/:moduleId/progress', requireAuth, (req, res) => {
   const moduleId = String(req.params.moduleId).padStart(2, '0');
-  if (!/^0[1-6]$/.test(moduleId)) return res.status(400).json({ error: 'Invalid learning module' });
+  if (!MODULE_ID_PATTERN.test(moduleId)) return res.status(400).json({ error: 'Invalid learning module' });
   const percent = Math.max(0, Math.min(100, Math.round(Number(req.body?.progressPercent) || 0)));
   const status = percent >= 100 ? 'completed' : percent > 0 ? 'in_progress' : 'not_started';
   const now = new Date().toISOString();
@@ -476,6 +483,7 @@ apiRouter.get('/api/admin/access-check', requireAdmin, (req, res) => {
 apiRouter.use('/api/admin/users', requireAdmin, adminUsersRouter);
 apiRouter.use('/api/admin/missions', requireAdmin, adminMissionsRouter);
 apiRouter.use('/api/admin/packet-tracer', requireAdmin, adminPacketTracerRouter);
+apiRouter.use('/api/admin/variants', requireAdmin, adminVariantsRouter);
 apiRouter.use('/api/admin/learning-paths', requireAdmin, adminLearningPathsRouter);
 apiRouter.use('/api/admin/achievements', requireAdmin, adminAchievementsRouter);
 apiRouter.use('/api/admin/assessments', requireAdmin, adminAssessmentsRouter);
@@ -483,6 +491,7 @@ apiRouter.use('/api/admin/analytics', requireAdmin, adminAnalyticsRouter);
 apiRouter.use('/api/admin', requireAdmin, adminReportsRouter);
 apiRouter.use('/api/ai', geminiRouter);
 apiRouter.use('/api/competitions', competitionsRouter);
+apiRouter.use('/api/assessment/modules', moduleAssessmentsRouter);
 
 const learningSessionTypes = new Set(['mission', 'learning_path', 'assessment', 'packet_tracer', 'other_learning']);
 const assessmentAnswerOptions = new Set(['A', 'B', 'C', 'D']);
@@ -720,7 +729,7 @@ apiRouter.get('/api/admin/dashboard', requireAdmin, (_req, res) => {
       LIMIT 8
     `).all() as unknown as Array<{
       id: string;
-      eventType: 'LOGIN' | 'LOGOUT' | 'MISSION_STARTED' | 'MISSION_COMPLETED' | 'QUESTION_ANSWERED' | 'FLAG_CAPTURED' | 'HINT_USED' | 'PRETEST_COMPLETED' | 'POSTTEST_COMPLETED' | 'PACKET_TRACER_DOWNLOADED' | 'ACCOUNT_ENABLED' | 'ACCOUNT_DISABLED' | 'ROLE_CHANGED' | 'XP_ADJUSTED' | 'PASSWORD_RESET_REQUESTED' | 'PASSWORD_RESET_COMPLETED' | 'PROGRESS_RESET';
+      eventType: ActivityEventType;
       username: string;
       mission: string | null;
       assessmentType: string | null;
@@ -779,10 +788,9 @@ apiRouter.get('/api/missions', (req, res) => {
       else if (m.status === 'in_progress') completionPercentage = m.score || 50;
       else completionPercentage = 0;
 
-      const { target_flag: targetFlag, ...publicMission } = m;
+      const { target_flag: _targetFlag, ...publicMission } = m;
       return {
         ...publicMission,
-        ...(m.status === 'completed' ? { target_flag: targetFlag } : {}),
         topology,
         checklists,
         completionPercentage
@@ -854,18 +862,21 @@ apiRouter.get('/api/missions/:id', (req, res) => {
     try { topology = JSON.parse(mission.topology_json); } catch (e) {}
     try { checklists = JSON.parse(mission.checklists_json); } catch (e) {}
 
-    const { target_flag: targetFlag, ...publicMission } = mission;
+    // Mission variants: stable random assignment on first open (never exposes flag_hash).
+    const variant = toPublicVariant(assignVariant(userId, missionId, null));
+
+    const { target_flag: _targetFlag, ...publicMission } = mission;
     res.json({
       mission: {
         ...publicMission,
-        ...(mission.status === 'completed' ? { target_flag: targetFlag } : {}),
         topology,
         checklists,
         totalQuestions: totalQuestions.count,
         answeredCount: answeredCount.count
       },
       tasks,
-      hints
+      hints,
+      variant
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1008,10 +1019,33 @@ apiRouter.post('/api/missions/:id/complete', (req, res) => {
       return res.status(403).json({ error: 'Complete all mission questions correctly before submitting the flag' });
     }
 
-    // Verify flag
-    const normalizedSubmitted = typeof submittedFlag === 'string' ? submittedFlag.trim() : '';
-    const normalizedTarget = mission.target_flag.trim();
-    if (normalizedSubmitted.toLowerCase() !== normalizedTarget.toLowerCase()) {
+    if (!allowFlagSubmission(`mission:${missionId}`, userId)) {
+      return res.status(429).json({ success: false, error: 'Too many flag submissions. Please wait a minute and try again.' });
+    }
+
+    // Verify flag: assigned variant when the mission has variants, legacy target_flag otherwise.
+    // Every submission is logged in `flags` as a hash only.
+    const assignedVariant = getAssignedVariant(userId, missionId, null)
+      ?? (missionHasActiveVariants(missionId) ? assignVariant(userId, missionId, null) : null);
+    let flagCorrect: boolean;
+    if (assignedVariant) {
+      const check = checkVariantFlag(missionId, assignedVariant, submittedFlag);
+      logFlagSubmission({ userId, missionId, variantId: Number(assignedVariant.id), roomId: null, submittedFlag, submittedHash: check.submittedHash, result: check.result, matchedVariantId: check.matchedVariantId });
+      if (check.result === 'other_variant') {
+        logActivity(userId, 'FLAG_OTHER_VARIANT_SUBMITTED', 'mission', missionId, { assignedVariantId: Number(assignedVariant.id), matchedVariantId: check.matchedVariantId });
+      }
+      flagCorrect = check.result === 'correct';
+    } else {
+      flagCorrect = Boolean(normalizeFlag(submittedFlag)) && normalizeFlag(submittedFlag) === normalizeFlag(mission.target_flag);
+      // Legacy missions keep working in production without a pepper; only the log row is skipped.
+      try {
+        logFlagSubmission({ userId, missionId, variantId: null, roomId: null, submittedFlag, result: flagCorrect ? 'correct' : 'incorrect', matchedVariantId: null });
+      } catch (logError) {
+        if (!(logError instanceof FlagConfigError)) throw logError;
+        console.error('Flag submission not logged:', logError.message);
+      }
+    }
+    if (!flagCorrect) {
       return res.status(400).json({
         success: false,
         error: `Incorrect flag format or value. Hint: The flag follows the pattern FLAG{...}`
@@ -1080,7 +1114,6 @@ apiRouter.post('/api/missions/:id/complete', (req, res) => {
     res.json({
       success: true,
       message: 'MISSION COMPLETE! Flag verified.',
-      flag: mission.target_flag,
       xpEarned: isFirstTimeCompletion ? finalXp : 0,
       coinsEarned: isFirstTimeCompletion ? coinsReward : 0,
       penalty: totalPenalty,
@@ -1088,7 +1121,12 @@ apiRouter.post('/api/missions/:id/complete', (req, res) => {
       nextMissionId: nextMission ? nextMission.id : null
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    if (err instanceof FlagConfigError) {
+      console.error('Mission complete refused:', err.message);
+      return res.status(503).json({ error: 'Flag verification is not configured' });
+    }
+    console.error('Mission complete failed', err);
+    res.status(500).json({ error: 'Unable to complete the mission' });
   }
 });
 
@@ -1421,33 +1459,52 @@ function sendLegacyLab(res: import('express').Response, filename: string) {
   res.send(labContent);
 }
 
-apiRouter.get('/api/download/lab/mission/:missionId', (req, res) => {
-  const missionId = Number(req.params.missionId);
+// A user's assigned variant may ship its own .pka; otherwise keep the mission lab behavior.
+function sendVariantLabIfAny(res: import('express').Response, userId: number, missionId: number): 'sent' | 'missing' | 'none' {
+  const variant = getAssignedVariant(userId, missionId, null)
+    ?? (missionHasActiveVariants(missionId) ? assignVariant(userId, missionId, null) : null);
+  if (!variant?.pka_stored_filename) return 'none';
+  return sendStoredFile(res, variant.pka_stored_filename, variant.pka_original_filename || 'lab.pka') ? 'sent' : 'missing';
+}
+
+function sendMissionLab(req: Request, res: import('express').Response, mission: { id: number; packet_tracer_file: string }) {
   const userId = getCurrentUserId(req);
-  const mission = db.prepare("SELECT id, packet_tracer_file FROM missions WHERE id = ? AND status = 'published' AND trim(packet_tracer_file) != ''")
-    .get(missionId) as { id: number; packet_tracer_file: string } | undefined;
-  if (!mission) return res.status(404).json({ error: 'Published lab not found' });
-  const lab = getStoredLabForMission(mission.id);
-  if (lab) {
-    if (!sendStoredLab(res, lab)) return res.status(410).json({ error: 'Stored lab file is missing' });
-  } else {
-    sendLegacyLab(res, mission.packet_tracer_file);
+  const variantLab = sendVariantLabIfAny(res, userId, mission.id);
+  if (variantLab === 'missing') return res.status(410).json({ error: 'Stored lab file is missing' });
+  if (variantLab === 'none') {
+    if (!String(mission.packet_tracer_file || '').trim()) return res.status(404).json({ error: 'Published lab not found' });
+    const lab = getStoredLabForMission(mission.id);
+    if (lab) {
+      if (!sendStoredLab(res, lab)) return res.status(410).json({ error: 'Stored lab file is missing' });
+    } else {
+      sendLegacyLab(res, mission.packet_tracer_file);
+    }
   }
   logActivity(userId, 'PACKET_TRACER_DOWNLOADED', 'mission', mission.id, { filename: mission.packet_tracer_file });
   checkAndAwardAchievements(userId);
+}
+
+apiRouter.get('/api/download/lab/mission/:missionId', (req, res) => {
+  try {
+    const missionId = Number(req.params.missionId);
+    const mission = db.prepare("SELECT id, packet_tracer_file FROM missions WHERE id = ? AND status = 'published'")
+      .get(missionId) as { id: number; packet_tracer_file: string } | undefined;
+    if (!mission) return res.status(404).json({ error: 'Published lab not found' });
+    sendMissionLab(req, res, mission);
+  } catch (err: any) {
+    console.error('Lab download failed', err);
+    if (!res.headersSent) res.status(500).json({ error: 'Lab download failed' });
+  }
 });
 
 apiRouter.get('/api/download/lab/:filename', (req, res) => {
-  const filename = req.params.filename;
-  const userId = getCurrentUserId(req);
-  const mission = db.prepare("SELECT id FROM missions WHERE packet_tracer_file = ? AND status = 'published'").get(filename) as { id: number } | undefined;
-  if (!mission) return res.status(404).json({ error: 'Published lab not found' });
-  const lab = getStoredLabForMission(mission.id);
-  if (lab) {
-    if (!sendStoredLab(res, lab)) return res.status(410).json({ error: 'Stored lab file is missing' });
-  } else {
-    sendLegacyLab(res, filename);
+  try {
+    const filename = req.params.filename;
+    const mission = db.prepare("SELECT id, packet_tracer_file FROM missions WHERE packet_tracer_file = ? AND status = 'published'").get(filename) as { id: number; packet_tracer_file: string } | undefined;
+    if (!mission) return res.status(404).json({ error: 'Published lab not found' });
+    sendMissionLab(req, res, mission);
+  } catch (err: any) {
+    console.error('Lab download failed', err);
+    if (!res.headersSent) res.status(500).json({ error: 'Lab download failed' });
   }
-  logActivity(userId, 'PACKET_TRACER_DOWNLOADED', 'mission', mission.id, { filename });
-  checkAndAwardAchievements(userId);
 });

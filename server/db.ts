@@ -386,6 +386,112 @@ function migrateCompetitionSchema() {
     SELECT id,mission_id,1,1000 FROM competition_rooms`).run();
 }
 
+function migrateMissionVariantSchema() {
+  const variantColumns = db.prepare('PRAGMA table_info(variants)').all() as unknown as TableColumn[];
+  const variantAdditions = [
+    ['updated_at', 'TEXT'], ['pka_original_filename', 'TEXT'], ['pka_stored_filename', 'TEXT'],
+    ['pka_mime_type', 'TEXT'], ['pka_file_size', 'INTEGER'], ['pka_uploaded_at', 'TEXT'],
+  ] as const;
+  for (const [name, definition] of variantAdditions) {
+    if (!variantColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE variants ADD COLUMN ${name} ${definition}`);
+  }
+
+  const flagColumns = db.prepare('PRAGMA table_info(flags)').all() as unknown as TableColumn[];
+  const flagAdditions = [
+    ['room_id', 'INTEGER REFERENCES competition_rooms(id) ON DELETE CASCADE'],
+    ['result', "TEXT NOT NULL DEFAULT 'incorrect' CHECK (result IN ('correct', 'incorrect', 'other_variant'))"],
+    ['matched_variant_id', 'INTEGER REFERENCES variants(id) ON DELETE SET NULL'],
+  ] as const;
+  for (const [name, definition] of flagAdditions) {
+    if (!flagColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE flags ADD COLUMN ${name} ${definition}`);
+  }
+
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_variants_flag_hash ON variants(flag_hash);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_variants_pka_stored_filename ON variants(pka_stored_filename);
+    CREATE INDEX IF NOT EXISTS idx_flags_room_user ON flags(room_id,user_id,submitted_at);
+    CREATE INDEX IF NOT EXISTS idx_flags_result ON flags(result,submitted_at);
+
+    CREATE TABLE IF NOT EXISTS variant_assignments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mission_id INTEGER NOT NULL REFERENCES missions(id) ON DELETE CASCADE,
+      variant_id INTEGER NOT NULL REFERENCES variants(id) ON DELETE CASCADE,
+      room_id INTEGER REFERENCES competition_rooms(id) ON DELETE CASCADE,
+      assigned_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_variant_assignments_practice ON variant_assignments(user_id,mission_id) WHERE room_id IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_variant_assignments_room ON variant_assignments(room_id,user_id,mission_id) WHERE room_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_variant_assignments_variant ON variant_assignments(variant_id);
+
+    CREATE TABLE IF NOT EXISTS competition_disqualifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id INTEGER NOT NULL REFERENCES competition_rooms(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      mission_id INTEGER REFERENCES missions(id) ON DELETE SET NULL,
+      assigned_variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
+      submitted_variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
+      flag_submission_id INTEGER REFERENCES flags(id) ON DELETE SET NULL,
+      reason TEXT NOT NULL DEFAULT 'other_variant_flag',
+      created_at TEXT NOT NULL,
+      UNIQUE (room_id, user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_competition_disqualifications_created ON competition_disqualifications(created_at);
+  `);
+}
+
+function migrateModuleAssessmentSchema() {
+  for (const table of ['assessments', 'assessment_questions', 'assessment_results']) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as TableColumn[];
+    if (!columns.some((column) => column.name === 'module_id')) db.exec(`ALTER TABLE ${table} ADD COLUMN module_id TEXT`);
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_assessments_module_type ON assessments(module_id,assessment_type) WHERE module_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_assessment_questions_module ON assessment_questions(module_id);
+    CREATE INDEX IF NOT EXISTS idx_assessment_results_module ON assessment_results(module_id,assessment_type,completed_at);
+  `);
+}
+
+// 012 enables row level security on every PostgreSQL table (supabase/schema.sql).
+// SQLite has no RLS, so only the migration id is recorded here.
+function migrateRowLevelSecurityRecord() {
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('012_enable_rls_all_tables', ?)
+  `).run(new Date().toISOString());
+}
+
+// 013: bilingual question bank. question/option_*/explanation stay Thai; *_en hold English.
+function migrateAssessmentBilingualBankSchema() {
+  const questionColumns = db.prepare('PRAGMA table_info(assessment_questions)').all() as unknown as TableColumn[];
+  for (const name of ['external_id', 'question_en', 'option_a_en', 'option_b_en', 'option_c_en', 'option_d_en', 'explanation_en', 'objective', 'difficulty']) {
+    if (!questionColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE assessment_questions ADD COLUMN ${name} TEXT`);
+  }
+  const resultColumns = db.prepare('PRAGMA table_info(assessment_results)').all() as unknown as TableColumn[];
+  if (!resultColumns.some((column) => column.name === 'bank_version')) db.exec('ALTER TABLE assessment_results ADD COLUMN bank_version INTEGER');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_assessment_questions_module_external ON assessment_questions(module_id,external_id) WHERE external_id IS NOT NULL');
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('013_assessment_bilingual_bank', ?)
+  `).run(new Date().toISOString());
+}
+
+// 014: one module pre-test result per user + module. Duplicates are research data
+// and are never deleted: the index is skipped (and 014 not recorded) until resolved.
+function migrateModulePretestUniqueSchema() {
+  const duplicates = db.prepare(`SELECT user_id AS userId,module_id AS moduleId,COUNT(*) AS count FROM assessment_results
+    WHERE module_id IS NOT NULL AND assessment_type='module_pretest' GROUP BY user_id,module_id HAVING COUNT(*)>1`).all() as Array<{ userId: number; moduleId: string; count: number }>;
+  if (duplicates.length) {
+    console.warn(`[db] 014_module_pretest_unique skipped: duplicate module_pretest results ${JSON.stringify(duplicates)}`);
+    return;
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS uq_assessment_results_module_pretest ON assessment_results(user_id,module_id) WHERE module_id IS NOT NULL AND assessment_type='module_pretest'");
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('014_module_pretest_unique', ?)
+  `).run(new Date().toISOString());
+}
+
 function migrateAuthenticationSchema() {
   const userColumns = db.prepare('PRAGMA table_info(users)').all() as unknown as TableColumn[];
   const hasColumn = (name: string) => userColumns.some((column) => column.name === name);
@@ -683,6 +789,11 @@ export function initDatabase() {
   migrateLearningPathAndAchievementSchema();
   migrateAssessmentManagementSchema();
   migrateCompetitionSchema();
+  migrateMissionVariantSchema();
+  migrateModuleAssessmentSchema();
+  migrateRowLevelSecurityRecord();
+  migrateAssessmentBilingualBankSchema();
+  migrateModulePretestUniqueSchema();
 
   // Seed default missions if empty
   const missionCount = db.prepare('SELECT COUNT(*) as count FROM missions').get() as { count: number };
@@ -749,6 +860,14 @@ export function initDatabase() {
   db.prepare(`
     INSERT OR IGNORE INTO schema_migrations (id, applied_at)
     VALUES ('009_final_qa_consistency', ?)
+  `).run(new Date().toISOString());
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('010_mission_variants_anti_cheat', ?)
+  `).run(new Date().toISOString());
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('011_module_pre_post_tests', ?)
   `).run(new Date().toISOString());
 }
 

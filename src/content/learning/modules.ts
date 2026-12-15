@@ -1,7 +1,11 @@
+import { extendedModules } from './switchingServices.ts';
+import { enhanceLearningModules } from './expandedCourse.ts';
+import { applyModule07to17Content } from './module07to17Content.ts';
 export type Localized = { th: string; en: string };
 export interface LearningSource { title: string; organization: string; url: string }
 export interface QuizQuestion { question: Localized; choices: Localized[]; answer: number; explanation: Localized }
-export interface LearningModule { id: string; title: Localized; summary: Localized; topics: Localized[]; diagram: string; quiz: QuizQuestion[]; sources: LearningSource[] }
+export interface LearningVideo { title: Localized; url: string }
+export interface LearningModule { id: string; title: Localized; summary: Localized; topics: Localized[]; diagram: string; quiz: QuizQuestion[]; sources: LearningSource[]; videos?: LearningVideo[] }
 
 const l = (th: string, en: string): Localized => ({ th, en });
 const rfc = (n: number, title: string): LearningSource => ({ title: `RFC ${n} — ${title}`, organization: 'RFC Editor', url: `https://www.rfc-editor.org/info/rfc${n}/` });
@@ -56,3 +60,8 @@ learningModules[0].sources = [
   { title: 'Lab - Viewing Wired and Wireless NIC Information', organization: 'Cisco Networking Academy lab', url: '/learning-materials/Lab%20-%20Viewing%20Wired%20and%20Wireless%20NIC%20Information.pdf' },
   { title: 'W5_4 Building a Switch and Router Network', organization: 'Cisco Networking Academy lab', url: '/learning-materials/W5_4%20Building%20a%20Switch%20and%20Router%20Network.pdf' },
 ];
+
+// Modules 07–17: base entries, expanded scenario quizzes (05–17), then curated questions, sources, and video slots.
+learningModules.push(...extendedModules);
+enhanceLearningModules(learningModules);
+applyModule07to17Content(learningModules);

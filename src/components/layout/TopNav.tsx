@@ -99,10 +99,11 @@ export const TopNav: React.FC<TopNavProps> = ({
                   onClick={() => goTo(item.id)}
                   className={`relative flex h-14 shrink-0 items-center gap-2 whitespace-nowrap rounded-[14px] px-2.5 text-sm font-semibold transition-colors min-[2100px]:gap-2.5 min-[2100px]:px-3.5 min-[2100px]:text-[15px] ${isActive ? 'bg-cyan-400/10 text-cyan-300 ring-1 ring-inset ring-cyan-300/15' : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'}`}
                   title={item.label}
+                  aria-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
                 >
                   <Icon className="h-5 w-5 shrink-0" />
-                  <span className="hidden min-[1800px]:inline">{item.label}</span>
+                  <span className={`hidden ${language === 'th' ? 'min-[1400px]:inline' : 'min-[1600px]:inline'}`}>{item.label}</span>
                   {isActive && <span className="topnav-active-indicator absolute inset-x-2.5 -bottom-5 h-[3px] rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-500 shadow-[0_0_12px_rgba(34,211,238,0.45)] min-[2100px]:inset-x-3.5" />}
                 </button>
               );
@@ -136,10 +137,10 @@ export const TopNav: React.FC<TopNavProps> = ({
           </div>
 
           <div className="hidden h-11 items-center gap-2 rounded-full border border-[#3B4046] bg-[#23272B] px-3.5 text-sm font-bold text-white min-[2100px]:flex">
-            <Flame className="h-5 w-5 fill-[#F97316] text-[#F97316]" /><span>{displayUser.streak_days || 7}</span>
+            <Flame className="h-5 w-5 fill-[#F97316] text-[#F97316]" /><span>{(displayUser as { streak?: number }).streak ?? (displayUser as { streak_days?: number }).streak_days ?? 0}</span>
           </div>
           <div className="xp-nav-pill hidden h-11 items-center gap-2 rounded-full border border-[#3B4046] bg-[#23272B] px-3.5 text-sm font-bold text-white xl:flex">
-            <Star className="h-[18px] w-[18px] fill-[#F97316] text-[#F97316]" /><span className="font-mono">{displayUser.total_xp?.toLocaleString() || '1,240'} XP</span>
+            <Star className="h-[18px] w-[18px] fill-[#F97316] text-[#F97316]" /><span className="font-mono">{Number((displayUser as { xp?: number }).xp ?? (displayUser as { total_xp?: number }).total_xp ?? 0).toLocaleString()} XP</span>
           </div>
 
           <button type="button" onClick={onToggleTheme} className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[#3B4046] bg-[#23272B] text-slate-200 transition-colors hover:border-[#F97316]/60 hover:text-[#FB923C]" title={theme === 'dark' ? (language === 'th' ? 'เปลี่ยนเป็นธีมสว่าง' : 'Use light theme') : (language === 'th' ? 'เปลี่ยนเป็นธีมมืด' : 'Use dark theme')} aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'}>

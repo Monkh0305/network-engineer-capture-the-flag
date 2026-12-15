@@ -71,7 +71,7 @@ const upload = multer({
   },
 });
 
-function runUpload(req: Request, res: Response, next: () => void): void {
+export function runUpload(req: Request, res: Response, next: () => void): void {
   upload.single('file')(req, res, (error: unknown) => {
     if (!error) return next();
     if (error instanceof MulterError && error.code === 'LIMIT_FILE_SIZE') {
@@ -87,9 +87,14 @@ export function getStoredLabForMission(missionId: number): StoredLabRow | undefi
 }
 
 export function sendStoredLab(res: Response, lab: StoredLabRow): boolean {
-  const filePath = resolveStoredPath(lab.stored_filename);
+  return sendStoredFile(res, lab.stored_filename, lab.original_filename);
+}
+
+// Shared by mission labs and per-variant labs (server/adminVariants.ts).
+export function sendStoredFile(res: Response, storedFilename: string, originalFilename: string): boolean {
+  const filePath = resolveStoredPath(storedFilename);
   if (!filePath || !fs.existsSync(filePath)) return false;
-  res.download(filePath, lab.original_filename);
+  res.download(filePath, originalFilename);
   return true;
 }
 

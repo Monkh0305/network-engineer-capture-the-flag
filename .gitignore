@@ -17,3 +17,5 @@ storage/packet-tracer-labs/
 .env*
 !.env.example
 เส้นทางการ
+# Private assessment bank with answer keys (never commit; repo is public)
+private/

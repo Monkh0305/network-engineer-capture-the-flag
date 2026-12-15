@@ -22,7 +22,7 @@ const profiles:Record<string,{th:string;en:string;nodes:string[][]}>={
 };
 
 export const LessonSection:React.FC<{module:LearningModuleMeta;index:number;language:'th'|'en'}>=({module,index,language})=>{
- const title=module.sections[index][language], p=profiles[module.id], specific=module.id==='01'?module01Sections[index]:module.id==='02'?module02Sections[index]:module.id==='04'?module04Sections[index]:undefined, nodes=specific?.nodes??p.nodes[index%p.nodes.length];
+ const title=module.sections[index][language], p=profiles[module.id]??{th:module.description.th,en:module.description.en,nodes:[[module.title.th,module.title.en]]}, specific=module.id==='01'?module01Sections[index]:module.id==='02'?module02Sections[index]:module.id==='04'?module04Sections[index]:undefined, nodes=specific?.nodes??p.nodes[index%p.nodes.length];
  const reduceMotion=useReducedMotion();
  const th=language==='th';
  const isModule01=module.id==='01';

@@ -443,3 +443,161 @@ CREATE INDEX IF NOT EXISTS idx_competition_rooms_code ON competition_rooms(code)
 CREATE INDEX IF NOT EXISTS idx_competition_members_room ON competition_members(room_id);
 CREATE INDEX IF NOT EXISTS idx_competition_bots_room ON competition_bots(room_id);
 CREATE INDEX IF NOT EXISTS idx_competition_room_missions_order ON competition_room_missions(room_id,order_index);
+
+-- 010_mission_variants_anti_cheat ------------------------------------------
+-- Align the original variants/flags column types with the app convention
+-- (INTEGER 0/1 booleans, TEXT JSON, TEXT ISO timestamps) so the same SQLite
+-- dialect queries work on both databases. Guarded by the current data type,
+-- so re-running this block is a no-op.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='variants' AND column_name='is_active' AND data_type='boolean') THEN
+    ALTER TABLE variants ALTER COLUMN is_active DROP DEFAULT;
+    ALTER TABLE variants ALTER COLUMN is_active TYPE INTEGER USING (CASE WHEN is_active THEN 1 ELSE 0 END);
+    ALTER TABLE variants ALTER COLUMN is_active SET DEFAULT 1;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='variants' AND column_name='topology_json' AND data_type='jsonb') THEN
+    ALTER TABLE variants ALTER COLUMN topology_json DROP DEFAULT;
+    ALTER TABLE variants ALTER COLUMN topology_json TYPE TEXT USING topology_json::text;
+    ALTER TABLE variants ALTER COLUMN topology_json SET DEFAULT '{}';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='variants' AND column_name='checklists_json' AND data_type='jsonb') THEN
+    ALTER TABLE variants ALTER COLUMN checklists_json DROP DEFAULT;
+    ALTER TABLE variants ALTER COLUMN checklists_json TYPE TEXT USING checklists_json::text;
+    ALTER TABLE variants ALTER COLUMN checklists_json SET DEFAULT '[]';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='variants' AND column_name='created_at' AND data_type<>'text') THEN
+    ALTER TABLE variants ALTER COLUMN created_at DROP DEFAULT;
+    ALTER TABLE variants ALTER COLUMN created_at TYPE TEXT USING to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+    ALTER TABLE variants ALTER COLUMN created_at SET DEFAULT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='flags' AND column_name='is_correct' AND data_type='boolean') THEN
+    ALTER TABLE flags ALTER COLUMN is_correct TYPE INTEGER USING (CASE WHEN is_correct THEN 1 ELSE 0 END);
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='flags' AND column_name='submitted_at' AND data_type<>'text') THEN
+    ALTER TABLE flags ALTER COLUMN submitted_at DROP DEFAULT;
+    ALTER TABLE flags ALTER COLUMN submitted_at TYPE TEXT USING to_char(submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+    ALTER TABLE flags ALTER COLUMN submitted_at SET DEFAULT to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  END IF;
+END $$;
+
+-- Per-variant Packet Tracer file metadata (the file itself lives in server storage).
+ALTER TABLE variants ADD COLUMN IF NOT EXISTS updated_at TEXT;
+ALTER TABLE variants ADD COLUMN IF NOT EXISTS pka_original_filename TEXT;
+ALTER TABLE variants ADD COLUMN IF NOT EXISTS pka_stored_filename TEXT;
+ALTER TABLE variants ADD COLUMN IF NOT EXISTS pka_mime_type TEXT;
+ALTER TABLE variants ADD COLUMN IF NOT EXISTS pka_file_size INTEGER;
+ALTER TABLE variants ADD COLUMN IF NOT EXISTS pka_uploaded_at TEXT;
+-- A flag digest may belong to one variant only (flags are never shared).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_variants_flag_hash ON variants(flag_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_variants_pka_stored_filename ON variants(pka_stored_filename);
+
+-- Submission log: room scope and three-way result. is_correct stays for compatibility.
+ALTER TABLE flags ADD COLUMN IF NOT EXISTS room_id BIGINT REFERENCES competition_rooms(id) ON DELETE CASCADE;
+ALTER TABLE flags ADD COLUMN IF NOT EXISTS result TEXT NOT NULL DEFAULT 'incorrect' CHECK (result IN ('correct', 'incorrect', 'other_variant'));
+ALTER TABLE flags ADD COLUMN IF NOT EXISTS matched_variant_id BIGINT REFERENCES variants(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_flags_room_user ON flags(room_id, user_id, submitted_at);
+CREATE INDEX IF NOT EXISTS idx_flags_result ON flags(result, submitted_at);
+
+-- One variant per user + mission (practice: room_id NULL) or per user + mission + room.
+CREATE TABLE IF NOT EXISTS variant_assignments (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mission_id BIGINT NOT NULL REFERENCES missions(id) ON DELETE CASCADE,
+  variant_id BIGINT NOT NULL REFERENCES variants(id) ON DELETE CASCADE,
+  room_id BIGINT REFERENCES competition_rooms(id) ON DELETE CASCADE,
+  assigned_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_variant_assignments_practice ON variant_assignments(user_id, mission_id) WHERE room_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_variant_assignments_room ON variant_assignments(room_id, user_id, mission_id) WHERE room_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_variant_assignments_variant ON variant_assignments(variant_id);
+
+CREATE TABLE IF NOT EXISTS competition_disqualifications (
+  id BIGSERIAL PRIMARY KEY,
+  room_id BIGINT NOT NULL REFERENCES competition_rooms(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mission_id BIGINT REFERENCES missions(id) ON DELETE SET NULL,
+  assigned_variant_id BIGINT REFERENCES variants(id) ON DELETE SET NULL,
+  submitted_variant_id BIGINT REFERENCES variants(id) ON DELETE SET NULL,
+  flag_submission_id BIGINT REFERENCES flags(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL DEFAULT 'other_variant_flag',
+  created_at TEXT NOT NULL,
+  UNIQUE (room_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_competition_disqualifications_created ON competition_disqualifications(created_at);
+
+ALTER TABLE variant_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE competition_disqualifications ENABLE ROW LEVEL SECURITY;
+
+-- 011_module_pre_post_tests -------------------------------------------------
+-- Per-module tests use assessment_type 'module_pretest' / 'module_posttest' with
+-- module_id '01'..'17'. The global pre/post-test keeps module_id NULL.
+ALTER TABLE assessments ADD COLUMN IF NOT EXISTS module_id TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS module_id TEXT;
+ALTER TABLE assessment_results ADD COLUMN IF NOT EXISTS module_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_assessments_module_type ON assessments(module_id, assessment_type) WHERE module_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_assessment_questions_module ON assessment_questions(module_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_results_module ON assessment_results(module_id, assessment_type, completed_at);
+
+-- Known gap: learning module progress existed only in the SQLite schema.
+CREATE TABLE IF NOT EXISTS learning_module_progress (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  module_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'not_started',
+  progress_percent INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  updated_at TEXT NOT NULL,
+  UNIQUE (user_id, module_id)
+);
+ALTER TABLE learning_module_progress ENABLE ROW LEVEL SECURITY;
+
+-- 012_enable_rls_all_tables -------------------------------------------------
+-- The browser uses Supabase only for Auth; all table access goes through the
+-- server, which connects as the table owner and therefore bypasses RLS.
+-- Enabling RLS with no policies denies anon/authenticated (PostgREST) access.
+-- RLS is intentionally not FORCEd. Re-running this block is a no-op.
+DO $$
+DECLARE
+  target RECORD;
+BEGIN
+  FOR target IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target.tablename);
+  END LOOP;
+END $$;
+
+-- 013_assessment_bilingual_bank ---------------------------------------------
+-- Existing question/option_a..option_d/explanation columns hold the Thai text;
+-- the *_en columns hold English. external_id is the stable id from the question
+-- bank file, unique per module so imports can upsert without duplicating rows.
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS external_id TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS question_en TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS option_a_en TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS option_b_en TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS option_c_en TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS option_d_en TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS explanation_en TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS objective TEXT;
+ALTER TABLE assessment_questions ADD COLUMN IF NOT EXISTS difficulty TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_assessment_questions_module_external ON assessment_questions(module_id, external_id) WHERE external_id IS NOT NULL;
+ALTER TABLE assessment_results ADD COLUMN IF NOT EXISTS bank_version INTEGER;
+
+-- 014_module_pretest_unique -------------------------------------------------
+-- One module pre-test result per user + module. Results are research data, so
+-- existing duplicates are never deleted here: if any exist the index is skipped
+-- with a WARNING and must be resolved manually, then this file re-run.
+DO $$
+DECLARE
+  duplicate_groups INTEGER;
+BEGIN
+  SELECT COUNT(*) INTO duplicate_groups FROM (
+    SELECT user_id, module_id FROM assessment_results
+    WHERE module_id IS NOT NULL AND assessment_type = 'module_pretest'
+    GROUP BY user_id, module_id HAVING COUNT(*) > 1
+  ) duplicates;
+  IF duplicate_groups = 0 THEN
+    EXECUTE 'CREATE UNIQUE INDEX IF NOT EXISTS uq_assessment_results_module_pretest ON assessment_results(user_id, module_id) WHERE module_id IS NOT NULL AND assessment_type = ''module_pretest''';
+  ELSE
+    RAISE WARNING '014_module_pretest_unique skipped: % duplicate (user_id, module_id) module_pretest groups in assessment_results', duplicate_groups;
+  END IF;
+END $$;

@@ -1,6 +1,11 @@
 import { Router, type Request } from 'express';
 import { db } from './db.ts';
 import { getAuthenticatedUser } from './auth.ts';
+import { logActivity } from './activity.ts';
+import { getStoredLabForMission, sendStoredFile, sendStoredLab } from './adminPacketTracer.ts';
+import { FlagConfigError } from './flags.ts';
+import { allowFlagSubmission } from './rate-limit.ts';
+import { assignVariant, checkVariantFlag, countActiveVariants, getAssignedVariant, logFlagSubmission, toPublicVariant, userHeldVariant } from './variants.ts';
 
 export const competitionsRouter = Router();
 
@@ -10,6 +15,20 @@ const ROOM_STATUS = {
 const waitingStatuses = new Set<string>([ROOM_STATUS.WAITING, 'lobby']);
 const botNames = ['PacketHunter','RouterMaster','SwitchWizard','SubnetGhost','VLANRunner','RouteSeeker','PingMaster','CoreNode','NetProbe','TraceHunter'];
 const botAvatars = ['router','switch','server','packet','terminal','node'];
+
+// Language-agnostic code; the client shows the TH/EN message.
+export const COMPETITION_DISQUALIFIED = 'COMPETITION_DISQUALIFIED';
+// PM rule: every room mission needs >= 2 active variants (anti flag sharing).
+export const MIN_ROOM_VARIANTS = 2;
+function missionsWithoutVariants(missionIds: number[]): number[] {
+  return missionIds.filter((id) => countActiveVariants(id) < MIN_ROOM_VARIANTS);
+}
+function insufficientVariants(missionIds: number[]) {
+  return { error: `Each competition challenge needs at least ${MIN_ROOM_VARIANTS} active variants`, code: 'INSUFFICIENT_VARIANTS', missionIds };
+}
+
+const isDisqualified = (roomId: number, userId: number) =>
+  Boolean(db.prepare('SELECT id FROM competition_disqualifications WHERE room_id=? AND user_id=?').get(roomId, userId));
 
 const roomCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 const normalized = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -90,6 +109,7 @@ competitionClock.unref();
 
 function requireRunning(access: { room: any; member: any }) {
   updateRoomClock(access.room);
+  if (isDisqualified(access.room.id, access.member.user_id)) return 'You have been disqualified from this competition';
   if (access.room.status !== ROOM_STATUS.RUNNING) return 'Competition is not accepting submissions';
   if (!access.room.startedAt) return 'Competition start time is missing';
   if (access.member.status === 'finished' || access.member.finished_at) return 'You have already finished this competition';
@@ -109,6 +129,7 @@ function roomState(req: Request, code: string) {
   const members = db.prepare(`SELECT member.user_id AS userId,user.username,member.joined_at AS joinedAt,
     member.finished_at AS finishedAt,member.correct_count AS correctCount,member.hints_used AS hintsUsed,member.is_bot AS isBot,
     member.elapsed_ms AS elapsedMs,member.score,member.status,member.last_solved_at AS lastSolvedAt,
+    CASE WHEN EXISTS (SELECT 1 FROM competition_disqualifications dq WHERE dq.room_id=member.room_id AND dq.user_id=member.user_id) THEN 1 ELSE 0 END AS isDisqualified,
     (SELECT COUNT(*) FROM competition_mission_solves solve WHERE solve.room_id=member.room_id AND solve.user_id=member.user_id) AS solvedCount
     FROM competition_members member JOIN users user ON user.id=member.user_id WHERE member.room_id=?
     ORDER BY member.score DESC,member.correct_count DESC,
@@ -116,10 +137,13 @@ function roomState(req: Request, code: string) {
       CASE WHEN member.last_solved_at IS NULL THEN 1 ELSE 0 END,member.last_solved_at,member.joined_at,user.id`).all(access.room.id) as any[];
   const bots = db.prepare(`SELECT -id AS userId,display_name AS username,joined_at AS joinedAt,finished_at AS finishedAt,
     solved_count AS correctCount,0 AS hintsUsed,1 AS isBot,elapsed_ms AS elapsedMs,score,status,
-    last_solved_at AS lastSolvedAt,solved_count AS solvedCount,difficulty AS botDifficulty,avatar
+    last_solved_at AS lastSolvedAt,solved_count AS solvedCount,difficulty AS botDifficulty,avatar,0 AS isDisqualified
     FROM competition_bots WHERE room_id=?`).all(access.room.id) as any[];
+  // Disqualified members are stored as finished (DB status CHECK) and reported as 'disqualified', ranked last.
+  for (const member of members) if (Number(member.isDisqualified)) member.status = 'disqualified';
   const ranked = [...members, ...bots].filter((member) => member.status !== 'left').sort((a, b) =>
-    b.score - a.score || b.solvedCount - a.solvedCount
+    Number(a.isDisqualified) - Number(b.isDisqualified)
+    || b.score - a.score || b.solvedCount - a.solvedCount
     || (a.finishedAt ? Date.parse(a.finishedAt) : Number.MAX_SAFE_INTEGER) - (b.finishedAt ? Date.parse(b.finishedAt) : Number.MAX_SAFE_INTEGER)
     || (a.lastSolvedAt ? Date.parse(a.lastSolvedAt) : Number.MAX_SAFE_INTEGER) - (b.lastSolvedAt ? Date.parse(b.lastSolvedAt) : Number.MAX_SAFE_INTEGER)
     || Date.parse(a.joinedAt) - Date.parse(b.joinedAt));
@@ -135,7 +159,8 @@ function roomState(req: Request, code: string) {
 
 competitionsRouter.get('/missions', (_req, res) => {
   const missions = db.prepare(`SELECT id,mission_number AS missionNumber,title,description,category,difficulty,
-    estimated_minutes AS estimatedMinutes,packet_tracer_file AS packetTracerFile
+    estimated_minutes AS estimatedMinutes,packet_tracer_file AS packetTracerFile,
+    (SELECT COUNT(*) FROM variants v WHERE v.mission_id=missions.id AND v.is_active=1) AS activeVariantCount
     FROM missions WHERE status='published' ORDER BY order_index,id`).all();
   res.json({ missions });
 });
@@ -161,6 +186,8 @@ competitionsRouter.post('/rooms', (req, res) => {
   if (maxParticipants !== null && (!Number.isInteger(maxParticipants) || maxParticipants < 2 || maxParticipants > 200)) return res.status(400).json({ error: 'Maximum participants must be 2-200' });
   const published = missionIds.filter((id) => db.prepare("SELECT id FROM missions WHERE id=? AND status='published'").get(id));
   if (published.length !== missionIds.length) return res.status(404).json({ error: 'One or more challenges were not found' });
+  const lacking = missionsWithoutVariants(missionIds);
+  if (lacking.length) return res.status(409).json(insufficientVariants(lacking));
   let code = roomCode();
   while (getRoom(code)) code = roomCode();
   const now = new Date().toISOString();
@@ -200,6 +227,9 @@ competitionsRouter.post('/rooms/:code/start', (req, res) => {
   if ('error' in access) return res.status(access.status).json({ error: access.error });
   if (access.room.hostUserId !== access.user.id) return res.status(403).json({ error: 'Only the host can start' });
   if (!waitingStatuses.has(access.room.status)) return res.status(409).json({ error: 'Room already started' });
+  const roomMissionIds = (db.prepare('SELECT mission_id AS missionId FROM competition_room_missions WHERE room_id=?').all(access.room.id) as Array<{ missionId: number }>).map((row) => Number(row.missionId));
+  const lacking = missionsWithoutVariants(roomMissionIds);
+  if (lacking.length) return res.status(409).json(insufficientVariants(lacking));
   const startsAt = new Date(Date.now() + 4000).toISOString();
   const result = db.prepare("UPDATE competition_rooms SET status='countdown',started_at=? WHERE id=? AND status IN ('waiting','lobby')")
     .run(startsAt, access.room.id);
@@ -282,18 +312,56 @@ competitionsRouter.post('/rooms/:code/hints/:hintId', (req, res) => {
 });
 
 competitionsRouter.post('/rooms/:code/flag', (req, res) => {
+  try {
+    submitRoomFlag(req, res);
+  } catch (err: any) {
+    if (err instanceof FlagConfigError) {
+      console.error('Competition flag refused:', err.message);
+      return res.status(503).json({ error: 'Flag verification is not configured' });
+    }
+    console.error('Competition flag failed', err);
+    if (!res.headersSent) res.status(500).json({ error: 'Unable to check the flag' });
+  }
+});
+
+function submitRoomFlag(req: Request, res: import('express').Response) {
   const access = requireMember(req, req.params.code);
   if ('error' in access) return res.status(access.status).json({ error: access.error });
+  if (isDisqualified(access.room.id, access.user.id)) return res.status(403).json({ error: COMPETITION_DISQUALIFIED, disqualified: true });
   const unavailable = requireRunning(access);
   if (unavailable) return res.status(409).json({ error: unavailable });
   const submittedFlag = String(req.body.flag ?? '').trim();
   const missionId = Number(req.body.missionId || access.room.missionId);
-  const mission = db.prepare(`SELECT mission.target_flag AS targetFlag,map.score_value AS scoreValue
+  const mission = db.prepare(`SELECT map.score_value AS scoreValue
     FROM competition_room_missions map JOIN missions mission ON mission.id=map.mission_id
     WHERE map.room_id=? AND mission.id=?`).get(access.room.id, missionId) as any;
   if (!mission) return res.status(404).json({ error: 'Challenge not found in this room' });
   if (!submittedFlag) return res.status(400).json({ error: 'Flag is required' });
-  if (submittedFlag.toUpperCase() !== String(mission.targetFlag).trim().toUpperCase()) return res.json({ success: false, message: 'Flag ไม่ถูกต้อง ลองตรวจสอบ Network อีกครั้ง' });
+  if (!allowFlagSubmission(`room:${access.room.id}`, access.user.id)) return res.status(429).json({ error: 'Too many flag submissions. Please wait a minute and try again.' });
+  const incorrectMessage = 'Flag ไม่ถูกต้อง ลองตรวจสอบ Network อีกครั้ง';
+  // Rooms accept only the member's own room variant; the practice target_flag is never accepted.
+  const assigned = assignVariant(access.user.id, missionId, access.room.id);
+  if (!assigned) return res.status(409).json(insufficientVariants([missionId]));
+  const check = checkVariantFlag(missionId, assigned, submittedFlag);
+  // A flag of a variant the user was assigned themselves (practice or another room) is
+  // legitimately known to them: incorrect here, never a disqualification.
+  const heldByUser = check.result === 'other_variant' && check.matchedVariantId !== null && userHeldVariant(access.user.id, check.matchedVariantId);
+  const result = heldByUser ? 'incorrect' : check.result;
+  const submissionId = logFlagSubmission({ userId: access.user.id, missionId, variantId: Number(assigned.id), roomId: access.room.id, submittedFlag, submittedHash: check.submittedHash, result, matchedVariantId: check.matchedVariantId });
+  if (heldByUser) {
+    logActivity(access.user.id, 'FLAG_OTHER_VARIANT_SUBMITTED', 'competition_room', access.room.id, { missionId, matchedVariantId: check.matchedVariantId, ownPriorVariant: true });
+  }
+  if (result === 'other_variant') {
+    const now = new Date().toISOString();
+    db.prepare(`INSERT OR IGNORE INTO competition_disqualifications(room_id,user_id,mission_id,assigned_variant_id,submitted_variant_id,flag_submission_id,reason,created_at)
+      VALUES(?,?,?,?,?,?,'other_variant_flag',?)`).run(access.room.id, access.user.id, missionId, assigned.id, check.matchedVariantId, submissionId, now);
+    db.prepare("UPDATE competition_members SET status='finished',finished_at=COALESCE(finished_at,?) WHERE room_id=? AND user_id=?").run(now, access.room.id, access.user.id);
+    logActivity(access.user.id, 'COMPETITION_DISQUALIFIED', 'competition_room', access.room.id, { missionId, assignedVariantId: Number(assigned.id), submittedVariantId: check.matchedVariantId });
+    const remaining = (db.prepare("SELECT COUNT(*) AS count FROM competition_members WHERE room_id=? AND status='active'").get(access.room.id) as any).count;
+    if (Number(remaining) === 0) db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='all_finished' WHERE id=? AND status='running'").run(now, access.room.id);
+    return res.status(403).json({ error: COMPETITION_DISQUALIFIED, disqualified: true });
+  }
+  if (result !== 'correct') return res.json({ success: false, message: incorrectMessage });
   const alreadySolved = db.prepare('SELECT 1 FROM competition_mission_solves WHERE room_id=? AND user_id=? AND mission_id=?').get(access.room.id, access.user.id, missionId);
   if (alreadySolved) return res.status(409).json({ error: 'This challenge has already been solved' });
   const penalty = (db.prepare(`SELECT COALESCE(SUM(hint.xp_penalty),0) AS value FROM competition_hint_usage usage
@@ -314,6 +382,49 @@ competitionsRouter.post('/rooms/:code/flag', (req, res) => {
   const unfinished = (db.prepare("SELECT COUNT(*) AS count FROM competition_members WHERE room_id=? AND status='active'").get(access.room.id) as any).count;
   if (unfinished === 0) db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='all_finished' WHERE id=? AND status='running'").run(solvedAt, access.room.id);
   res.json({ success: true, score: progress.score, awardedScore, penalty, elapsedMs: completed ? elapsedMs : null, completed, state: roomState(req, access.room.code) });
+}
+
+function requireRoomMissionForVariant(req: Request, res: import('express').Response) {
+  const access = requireMember(req, String(req.params.code));
+  if ('error' in access) { res.status(access.status).json({ error: access.error }); return null; }
+  if (isDisqualified(access.room.id, access.user.id)) { res.status(403).json({ error: COMPETITION_DISQUALIFIED, disqualified: true }); return null; }
+  const unavailable = requireRunning(access);
+  if (unavailable) { res.status(409).json({ error: unavailable }); return null; }
+  const missionId = Number(req.params.missionId);
+  if (!db.prepare('SELECT 1 FROM competition_room_missions WHERE room_id=? AND mission_id=?').get(access.room.id, missionId)) {
+    res.status(404).json({ error: 'Challenge not found in this room' }); return null;
+  }
+  return { access, missionId };
+}
+
+// Per (user, mission, room) variant; public fields only.
+competitionsRouter.get('/rooms/:code/missions/:missionId/variant', (req, res) => {
+  try {
+    const context = requireRoomMissionForVariant(req, res);
+    if (!context) return;
+    res.json({ variant: toPublicVariant(assignVariant(context.access.user.id, context.missionId, context.access.room.id)) });
+  } catch (err: any) {
+    console.error('Competition variant failed', err);
+    res.status(500).json({ error: 'Unable to load challenge variant' });
+  }
+});
+
+competitionsRouter.get('/rooms/:code/missions/:missionId/lab', (req, res) => {
+  try {
+    const context = requireRoomMissionForVariant(req, res);
+    if (!context) return;
+    const variant = assignVariant(context.access.user.id, context.missionId, context.access.room.id);
+    if (variant?.pka_stored_filename) {
+      if (!sendStoredFile(res, variant.pka_stored_filename, variant.pka_original_filename || 'lab.pka')) return res.status(410).json({ error: 'Stored lab file is missing' });
+      return;
+    }
+    const lab = getStoredLabForMission(context.missionId);
+    if (!lab) return res.status(404).json({ error: 'Uploaded lab file not found' });
+    if (!sendStoredLab(res, lab)) return res.status(410).json({ error: 'Stored lab file is missing' });
+  } catch (err: any) {
+    console.error('Competition lab download failed', err);
+    if (!res.headersSent) res.status(500).json({ error: 'Lab download failed' });
+  }
 });
 
 competitionsRouter.post('/rooms/:code/end', (req, res) => {

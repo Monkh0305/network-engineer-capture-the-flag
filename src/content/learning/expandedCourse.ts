@@ -1,6 +1,6 @@
 import type { LearningModuleMeta } from './curriculum';
 import type { LearningModule, Localized, QuizQuestion } from './modules';
-import { serviceLessons } from './switchingServices';
+import { serviceLessons } from './switchingServices.ts';
 const l=(th:string,en:string):Localized=>({th,en});
 export interface CourseSection { title:Localized; body:Localized; example?:string; check:Localized; pitfall:Localized }
 export interface LabCase { label:Localized; nodes:string[]; evidence:string; conclusion:Localized; healthy:boolean }
@@ -114,7 +114,7 @@ export const extraCourseMeta:LearningModuleMeta[]=[
  ['13','hsrp-gateway-redundancy','HSRP และ Gateway สำรอง','HSRP and Gateway Redundancy',['ScaNv6_Chapter4-2 HSRP.pdf'],45],
  ['14','wan-design','พื้นฐาน WAN และการเชื่อมต่อสาขา','WAN Fundamentals and Branch Connectivity',['CNv6_instructorPPT_Chapter1 WAN.pdf'],45],
  ['15','ppp-hdlc','Serial, HDLC และ PPP Authentication','Serial, HDLC, and PPP Authentication',['CNv6_instructorPPT_Chapter2 PPP.pdf'],55],
- ['16','dns-router','DNS และการตั้งค่า Name Lookup บน Router','DNS and Router Name Lookup',['24182-reversedns.pdf'],35],
+ ['16','dns-router','DNS และการตั้งค่า Name Lookup บน Router','DNS and Router Name Lookup Configuration',['24182-reversedns.pdf'],35],
  ['17','advanced-bgp','Advanced BGP และ Routing Policy','Advanced BGP and Routing Policy',['ENCOR_Chapter_12.pdf'],75],
 ].map(([id,slug,th,en,materials,minutes])=>{const key=id as string;return {id:key,slug:slug as string,title:l(th as string,en as string),description:courseSummaries[key],difficulty:key==='17'?l('ต่อยอดขั้นสูง','Advanced extension'):l('กลาง → สูง','Intermediate → Advanced'),minutes:minutes as number,sections:courseSections[key].map(x=>x.title),commands:courseSections[key].flatMap(x=>x.example?.split('\n')||[]),materials:materials as string[],lab:{title:coursePractices[key].task,objectives:coursePractices[key].steps,minutes:30}};});
 

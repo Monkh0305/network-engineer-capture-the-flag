@@ -46,6 +46,23 @@ function noScores(value) {
   }
 }
 const missionIds = db.prepare("SELECT id FROM missions WHERE status='published' ORDER BY id LIMIT 3").all().map(row => row.id);
+// Rooms require >= 2 active variants per mission and never accept target_flag:
+// seed two hashed variants per mission and submit the flag of the member's room variant.
+const { hashFlag } = await import('../server/flags.ts');
+const variantFlags = new Map();
+for (const missionId of missionIds) {
+  for (const suffix of ['a', 'b']) {
+    const flag = `FLAG{competition_test_${missionId}_${suffix}}`;
+    const variantId = Number(db.prepare(`INSERT INTO variants(mission_id,name,description,scenario_text,flag_hash,topology_json,checklists_json,is_active,created_at,updated_at)
+      VALUES(?,?,'','',?,'{}','[]',1,?,?)`).run(missionId, `Test ${suffix}`, hashFlag(flag), new Date().toISOString(), new Date().toISOString()).lastInsertRowid);
+    variantFlags.set(variantId, flag);
+  }
+}
+async function roomFlag(user, route, missionId) {
+  const variant = await request(user, `${route}/missions/${missionId}/variant`);
+  assert.equal(variant.status, 200);
+  return variantFlags.get(variant.data.variant.id);
+}
 async function room({ bots = false } = {}) {
   const created = await request(0, '/rooms', 'POST', { missionIds, durationMinutes: 5, maxParticipants: 20 });
   assert.equal(created.status, 201);
@@ -80,7 +97,7 @@ test('role filtering, hint/flag responses, reconnect, shared ranks and host auth
   noScores(unlocked.data);
   const hostHints = await request(0, `${route}/hints?missionId=${missionIds[0]}`);
   assert.equal(typeof hostHints.data.hints[0].penalty, 'number');
-  const flag = db.prepare('SELECT target_flag AS flag FROM missions WHERE id=?').get(missionIds[0]).flag;
+  const flag = await roomFlag(1, route, missionIds[0]);
   const submission = await request(1, `${route}/flag`, 'POST', { missionId: missionIds[0], flag });
   assert.equal(submission.data.success, true);
   noScores(submission.data);
@@ -119,7 +136,7 @@ test('ending twice freezes results and blocks all scoring actions', async () => 
 test('timeout preserves earned flag scores and repeated ending cannot change finalization', async () => {
   const { code, id } = await room();
   const route = `/rooms/${code}`;
-  const flag = db.prepare('SELECT target_flag AS flag FROM missions WHERE id=?').get(missionIds[0]).flag;
+  const flag = await roomFlag(1, route, missionIds[0]);
   await request(1, `${route}/flag`, 'POST', { missionId: missionIds[0], flag });
   const earned = db.prepare('SELECT score FROM competition_members WHERE room_id=? AND user_id=(SELECT id FROM users WHERE username=?)').get(id, 'player-one-test').score;
   db.prepare('UPDATE competition_rooms SET started_at=? WHERE id=?').run(new Date(Date.now() - 301000).toISOString(), id);
@@ -135,7 +152,7 @@ test('human completion waits for bots; all finished reveals full final scores', 
   const route = `/rooms/${code}`;
   for (const user of [1, 2]) {
     for (const missionId of missionIds) {
-      const flag = db.prepare('SELECT target_flag AS flag FROM missions WHERE id=?').get(missionId).flag;
+      const flag = await roomFlag(user, route, missionId);
       const result = await request(user, `${route}/flag`, 'POST', { missionId, flag });
       assert.equal(result.data.success, true);
       if (user !== 0) noScores(result.data);
@@ -155,7 +172,7 @@ test('the last human flag immediately returns the complete final scoreboard', as
   let last;
   for (const user of [1, 2]) {
     for (const missionId of missionIds) {
-      const flag = db.prepare('SELECT target_flag AS flag FROM missions WHERE id=?').get(missionId).flag;
+      const flag = await roomFlag(user, `/rooms/${code}`, missionId);
       last = await request(user, `/rooms/${code}/flag`, 'POST', { missionId, flag });
     }
   }
@@ -214,7 +231,7 @@ test('multiple missions use room time, hints deduct once per mission, and unfini
         for (let repeat = 0; repeat < 2; repeat++) assert.equal((await request(1, `${route}/hints/${hintId}`, 'POST')).status, 200);
       }
       const missionId = missionIds[index];
-      const flag = db.prepare('SELECT target_flag AS flag FROM missions WHERE id=?').get(missionId).flag;
+      const flag = await roomFlag(1, route, missionId);
       const submitted = await request(1, `${route}/flag`, 'POST', { missionId, flag, elapsedMs: 0, score: 999999 });
       assert.equal(submitted.data.success, true);
       noScores(submitted.data);

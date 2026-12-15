@@ -173,9 +173,10 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
   const isAllQuestionsSolved = questions.length > 0 && questions.every(q => q.is_correct === 1);
 
   const taskIcons = { scenario: FileText, diagram: Network, lab: Terminal, investigation: Search, questions: HelpCircle, flag: Flag };
+  const taskLabelKeys: Record<string, string> = { scenario: 'room.task1', diagram: 'room.task2', lab: 'room.task3', investigation: 'room.task4', questions: 'room.task5', flag: 'room.task6' };
   const taskNavItems = tasks.map((task) => ({
     order: task.order_index,
-    title: task.title,
+    title: language === 'th' && taskLabelKeys[task.task_type] ? t(taskLabelKeys[task.task_type]) : task.title,
     icon: taskIcons[task.task_type as keyof typeof taskIcons] || FileText,
     type: task.task_type,
     content: task.content,
@@ -184,7 +185,7 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
   const activeTaskType = activeTaskItem?.type;
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-in fade-in duration-300">
+    <div className="mission-room space-y-4 sm:space-y-6 animate-in fade-in duration-300">
       {/* Top Breadcrumb & Return Bar */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <button
@@ -211,11 +212,11 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
           <div className="space-y-2 border-b border-[#263241] pb-4">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono text-[#8D9BA8]">
-                MISSION {String(mission.mission_number ?? mission.order_index).padStart(2, '0')}
+                {language === 'th' ? 'ภารกิจ' : 'MISSION'} {String(mission.mission_number ?? mission.order_index).padStart(2, '0')}
               </span>
-              <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
-                mission.difficulty === 'Easy' ? 'text-[#2ECC71] bg-[#2ECC71]/10 border-[#2ECC71]/30' :
-                mission.difficulty === 'Medium' ? 'text-[#F5C542] bg-[#F5C542]/10 border-[#F5C542]/30' :
+              <span className={`mission-tone-warning text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                ['Easy', 'ง่าย'].includes(mission.difficulty) ? 'text-[#2ECC71] bg-[#2ECC71]/10 border-[#2ECC71]/30' :
+                ['Medium', 'ปานกลาง'].includes(mission.difficulty) ? 'text-[#F5C542] bg-[#F5C542]/10 border-[#F5C542]/30' :
                 'text-[#FF5252] bg-[#FF5252]/10 border-[#FF5252]/30'
               }`}>
                 {mission.difficulty}
@@ -258,8 +259,8 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
                       : 'bg-[#0B0F14]/60 text-[#8D9BA8] hover:text-[#F4F6F8] hover:bg-[#161F29] border border-[#263241]/80'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-[#F5C542]' : 'text-[#8D9BA8]'}`} />
+                  <div className="flex items-center gap-2.5 text-left">
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#F5C542]' : 'text-[#8D9BA8]'}`} />
                     <span>{item.title}</span>
                   </div>
 
@@ -293,11 +294,11 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
         </div>
 
         {/* Right Column: Main Content Workspace (8 cols) */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="dashboard-page-theme lg:col-span-8 space-y-6">
 
           {activeTaskItem?.content && (
-            <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/[0.05] px-4 py-3 text-xs leading-6 text-slate-300">
-              <span className="mr-2 font-mono font-bold text-cyan-300">TASK BRIEF:</span>{activeTaskItem.content}
+            <div className="mission-task-brief rounded-xl border border-cyan-400/20 bg-cyan-400/[0.05] px-4 py-3 text-xs leading-6 text-slate-300">
+              <span className="mission-task-brief-label mr-2 font-bold text-cyan-300">{language === 'th' ? 'สรุปงาน:' : 'TASK BRIEF:'}</span>{activeTaskItem.content}
             </div>
           )}
 

@@ -6,7 +6,9 @@ import {
   AdminLearningPathStage, AdminAchievement, UserLearningPath, AdminAssessment,
   AdminAssessmentQuestion, AdminAssessmentResult, AdminAssessmentMetrics, AdminAnalyticsData,
   AdminReportsData, AdminReportOptions, AdminActivityResponse, CompetitionMission,
-  CompetitionRoomState, CompetitionQuestion, CompetitionHint
+  CompetitionRoomState, CompetitionQuestion, CompetitionHint, ModuleAssessmentPhase, ModuleAssessmentOption,
+  ModuleAssessmentResponse, ModuleAssessmentSubmitResponse, ModuleAssessmentResults, LearningLabFile,
+  ModuleAssessmentStatusResponse
 } from '../types';
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -27,7 +29,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   const data = await response.json();
   if (!response.ok) {
-    throw new Error(data.error || `HTTP error ${response.status}`);
+    // Keep the HTTP status so callers can branch on 409/429 without matching message text.
+    throw Object.assign(new Error(data.error || `HTTP error ${response.status}`), { status: response.status, code: typeof data.code === 'string' ? data.code : undefined, body: data });
   }
   return data as T;
 }
@@ -362,7 +365,6 @@ export const api = {
   async completeMission(missionId: number, submittedFlag: string): Promise<{
     success: boolean;
     message: string;
-    flag: string;
     xpEarned: number;
     coinsEarned: number;
     penalty: number;
@@ -487,6 +489,31 @@ export const api = {
 
   async getAssessmentResults(): Promise<AssessmentResult> {
     return request<AssessmentResult>('/api/assessment/results');
+  },
+
+  // server/learningLabs.ts is not mounted yet (api-contract 10); callers must handle failure.
+  async getLearningLabs(): Promise<{ labs: LearningLabFile[] }> {
+    return request<{ labs: LearningLabFile[] }>('/api/learning/labs');
+  },
+
+  // Per-module pre/post-tests (api-contract 10B)
+  async getModuleAssessment(moduleId: string, phase: ModuleAssessmentPhase): Promise<ModuleAssessmentResponse> {
+    return request<ModuleAssessmentResponse>(`/api/assessment/modules/${encodeURIComponent(moduleId)}/${phase}`);
+  },
+
+  async submitModuleAssessment(moduleId: string, phase: ModuleAssessmentPhase, answers: Record<number, ModuleAssessmentOption>): Promise<ModuleAssessmentSubmitResponse> {
+    return request<ModuleAssessmentSubmitResponse>(`/api/assessment/modules/${encodeURIComponent(moduleId)}/${phase}`, {
+      method: 'POST',
+      body: JSON.stringify({ answers }),
+    });
+  },
+
+  async getModuleAssessmentStatus(): Promise<ModuleAssessmentStatusResponse> {
+    return request<ModuleAssessmentStatusResponse>('/api/assessment/modules/status');
+  },
+
+  async getModuleAssessmentResults(moduleId: string): Promise<ModuleAssessmentResults> {
+    return request<ModuleAssessmentResults>(`/api/assessment/modules/${encodeURIComponent(moduleId)}/results`);
   },
 
   async getAiTutorStatus(): Promise<{ enabled: boolean; model: string }> {

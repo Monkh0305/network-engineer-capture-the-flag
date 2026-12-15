@@ -45,7 +45,10 @@ export interface AdminDashboardData {
   }>;
   recentActivity: Array<{
     id: string;
-    eventType: 'LOGIN' | 'LOGOUT' | 'MISSION_STARTED' | 'MISSION_COMPLETED' | 'QUESTION_ANSWERED' | 'FLAG_CAPTURED' | 'HINT_USED' | 'PRETEST_COMPLETED' | 'POSTTEST_COMPLETED' | 'PACKET_TRACER_DOWNLOADED' | 'ACCOUNT_ENABLED' | 'ACCOUNT_DISABLED' | 'ROLE_CHANGED' | 'XP_ADJUSTED' | 'PASSWORD_RESET_REQUESTED' | 'PASSWORD_RESET_COMPLETED' | 'PROGRESS_RESET';
+    eventType: 'LOGIN' | 'LOGOUT' | 'MISSION_STARTED' | 'MISSION_COMPLETED' | 'QUESTION_ANSWERED' | 'FLAG_CAPTURED' | 'HINT_USED' | 'PRETEST_COMPLETED' | 'POSTTEST_COMPLETED' | 'PACKET_TRACER_DOWNLOADED' | 'ACCOUNT_ENABLED' | 'ACCOUNT_DISABLED' | 'ROLE_CHANGED' | 'XP_ADJUSTED' | 'PASSWORD_RESET_REQUESTED' | 'PASSWORD_RESET_COMPLETED' | 'PROGRESS_RESET'
+      | 'PACKET_TRACER_UPLOADED' | 'PACKET_TRACER_REPLACED' | 'PACKET_TRACER_REMOVED' | 'ADMIN_USER_UPDATED' | 'ADMIN_MISSION_CREATED' | 'ADMIN_MISSION_UPDATED' | 'ADMIN_MISSION_DELETED' | 'ADMIN_FILE_UPLOADED'
+      | 'FLAG_OTHER_VARIANT_SUBMITTED' | 'COMPETITION_DISQUALIFIED' | 'COMPETITION_DISQUALIFICATION_REVOKED' | 'ADMIN_VARIANT_CREATED' | 'ADMIN_VARIANT_UPDATED' | 'ADMIN_VARIANT_DELETED'
+      | 'MODULE_PRETEST_COMPLETED' | 'MODULE_POSTTEST_COMPLETED';
     username: string;
     mission: string | null;
     assessmentType: string | null;
@@ -406,7 +409,6 @@ export interface Mission {
   reported_time: string;
   priority: 'Low' | 'Medium' | 'High' | 'Critical';
   scenario_text: string;
-  target_flag?: string;
   topology_json: string;
   checklists_json: string;
   topology?: NetworkTopologyData;
@@ -490,6 +492,8 @@ export interface CompetitionMission {
   category?: string;
   orderIndex?: number;
   scoreValue?: number;
+  /** Active variants for this mission; rooms need at least 2 (api-contract 10A). */
+  activeVariantCount?: number;
 }
 
 export interface CompetitionMember {
@@ -581,3 +585,57 @@ export interface AssessmentResult {
   posttest: { score: number; completedAt: string } | null;
   improvement: number | null;
 }
+
+// Per-module pre/post-tests (docs/api-contract.md 10B). Answers/explanations
+// are never part of the question payload; post-test feedback arrives on submit.
+export interface LocalizedText { th: string; en: string }
+export type ModuleAssessmentPhase = 'pretest' | 'posttest';
+export type ModuleAssessmentOption = 'A' | 'B' | 'C' | 'D';
+export interface ModuleAssessmentQuestion {
+  id: number;
+  objective: string | null;
+  difficulty: string | null;
+  question: LocalizedText;
+  options: Record<ModuleAssessmentOption, LocalizedText>;
+}
+export interface ModuleAssessmentResponse {
+  assessment: { id: number; title: string; moduleId: string; phase: ModuleAssessmentPhase; description: string } | null;
+  questions: ModuleAssessmentQuestion[];
+  submitted: { score: number; completedAt: string } | null;
+}
+export interface ModuleAssessmentSubmitResponse {
+  moduleId: string;
+  phase: ModuleAssessmentPhase;
+  assessmentId: number;
+  score: number;
+  correctCount: number;
+  totalQuestions: number;
+  /** false for post-test retakes (review only, not counted in research results). */
+  isScoring?: boolean;
+  results?: Array<{ questionId: number; selectedAnswer: ModuleAssessmentOption; isCorrect: boolean; explanation: LocalizedText }>;
+}
+export interface ModuleAssessmentScore { score: number; correctCount: number | null; totalQuestions: number; completedAt: string }
+export interface ModuleAssessmentResults {
+  moduleId: string;
+  pretest: ModuleAssessmentScore | null;
+  /** First post-test attempt (the research score). */
+  posttest: ModuleAssessmentScore | null;
+  posttestAttempts?: number;
+  improvement: number | null;
+  normalizedGain: number | null;
+}
+
+/** Error thrown by `request()` in services/api.ts; `status` is the HTTP status code. */
+export type ApiError = Error & { status?: number; code?: string; body?: Record<string, unknown> };
+
+/** Learning lab file metadata from server/learningLabs.ts (router not mounted yet, see api-contract 10). */
+export interface LearningLabFile { moduleId: string; filename: string; size: number; updatedAt: string; downloadUrl: string }
+
+export interface ModuleAssessmentStatus {
+  moduleId: string;
+  hasPretest: boolean;
+  hasPosttest: boolean;
+  pretest: { done: boolean; score: number | null } | null;
+  posttest: { done: boolean; firstScore: number | null; attempts: number } | null;
+}
+export interface ModuleAssessmentStatusResponse { modules: ModuleAssessmentStatus[] }

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mission } from '../../types';
+import type { ApiError, Mission } from '../../types';
 import { Flag, Trophy, Coins, Zap, CheckCircle2, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -17,13 +17,12 @@ export const FlagSubmissionCard: React.FC<FlagSubmissionCardProps> = ({
   onNextMission
 }) => {
   const { language, t } = useLanguage();
-  const [flagInput, setFlagInput] = useState(mission.status === 'completed' ? (mission.target_flag || '') : '');
+  const [flagInput, setFlagInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [completionResult, setCompletionResult] = useState<any>(
     mission.status === 'completed' ? {
       success: true,
-      flag: mission.target_flag || '',
       xpEarned: mission.xp_earned || mission.xp_reward,
       coinsEarned: 500
     } : null
@@ -39,7 +38,10 @@ export const FlagSubmissionCard: React.FC<FlagSubmissionCardProps> = ({
       const res = await onCompleteMission(flagInput.trim());
       setCompletionResult(res);
     } catch (err: any) {
-      setErrorMsg(language === 'th' ? 'รหัสธงไม่ถูกต้อง กรุณาตรวจสอบผลการวิเคราะห์อีกครั้ง' : (err.message || 'Incorrect flag. Verify your investigation.'));
+      const status = (err as ApiError)?.status;
+      if (status === 429) setErrorMsg(language === 'th' ? 'ส่ง Flag บ่อยเกินไป กรุณารอประมาณ 1 นาทีแล้วลองใหม่' : 'Too many attempts. Please wait about a minute and try again.');
+      else if (status === 403) setErrorMsg(language === 'th' ? 'ตอบคำถามของภารกิจให้ถูกทุกข้อก่อนส่ง Flag' : 'Answer every mission question correctly before submitting the flag.');
+      else setErrorMsg(language === 'th' ? 'รหัสธงไม่ถูกต้อง กรุณาตรวจสอบผลการวิเคราะห์อีกครั้ง' : (err?.message || 'Incorrect flag. Verify your investigation.'));
     } finally {
       setSubmitting(false);
     }
@@ -99,12 +101,10 @@ export const FlagSubmissionCard: React.FC<FlagSubmissionCardProps> = ({
             </div>
           </div>
 
-          {/* Revealed Flag Box */}
-          <div className="max-w-md mx-auto p-3.5 bg-[#0B0F14] rounded-lg border border-[#F5C542]/40 shadow-inner">
-            <div className="text-[10px] uppercase font-mono text-[#8D9BA8] mb-1">{language === 'th' ? 'รหัสธงที่ยืนยันแล้ว' : 'Authenticated Flag Token'}</div>
-            <div className="font-mono text-sm font-bold text-[#F5C542] tracking-wider selection:bg-[#F5C542]/20">
-              {completionResult?.flag || mission.target_flag || 'FLAG{VERIFIED}'}
-            </div>
+          {/* Verified state: the server never returns the flag, so no value is shown. */}
+          <div role="status" className="max-w-md mx-auto flex items-center justify-center gap-2 p-3.5 bg-[#0B0F14] rounded-lg border border-[#2ECC71]/40">
+            <ShieldCheck className="w-5 h-5 text-[#2ECC71]" aria-hidden="true" />
+            <span className="text-sm font-bold text-[#2ECC71]">{language === 'th' ? 'ยืนยัน Flag สำเร็จ' : 'Flag verified'}</span>
           </div>
 
           {/* Reward Badges */}

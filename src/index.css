@@ -1867,6 +1867,15 @@ html {
   --admin-border-strong: #29425a;
   --admin-accent: #22d3ee;
   --admin-hero: radial-gradient(circle at 85% 0%, rgb(34 211 238 / .16), transparent 28rem), linear-gradient(135deg, #0d1b2a, #07111f);
+  /* Legacy admin tokens: `.theme-dark .admin-shell` never matched because the
+     theme class sits on the shell itself, so dark mode inherited light values. */
+  --admin-sidebar: #0b1625;
+  --admin-topbar: #0b1625;
+  --admin-panel: #0d1b2a;
+  --admin-panel-soft: #102237;
+  --admin-quiet: #94a3b8;
+  --admin-subtle: #94a3b8;
+  --admin-chart-grid: #29425a;
   background: #07111f !important;
   color: #f8fafc;
 }
@@ -1915,3 +1924,100 @@ html {
 /* Module 01 long-form technical chapter. */
 .module01-page .module01-overview svg{min-width:0!important}
 .module01-overview{overflow:hidden;border:1px solid var(--ctf-border);border-radius:1.25rem;background:#07111c;padding:1rem;color:#f8fafc}.module01-overview svg{display:block;width:100%;height:auto;min-width:620px}.module01-overview svg text{fill:#f8fafc;font-family:"Noto Sans Thai",Inter,sans-serif;font-size:13px;font-weight:800}.module01-overview figcaption{margin-top:.5rem;text-align:center;color:#cbd5e1;font-size:.75rem}.module01-mobile-toc>span{display:block;margin-bottom:.5rem;color:#475569;font-size:.75rem;font-weight:800}.module01-mobile-toc select{width:100%;height:3rem;border:1px solid #cbd5e1;border-radius:.75rem;background:#fff;padding:0 .75rem;color:#0f172a;font-weight:700}.module01-toc{border-left:1px solid #cbd5e1;padding-left:.75rem}.module01-toc h2{margin-bottom:.75rem;color:#334155;font-size:.75rem;font-weight:900;text-transform:uppercase;letter-spacing:.08em}.module01-toc button{display:grid;width:100%;grid-template-columns:1.75rem 1fr;gap:.35rem;border-left:2px solid transparent;padding:.55rem .5rem;text-align:left;color:#64748b;font-size:.8rem;line-height:1.35}.module01-toc button:hover{color:#0e7490}.module01-toc button[aria-current="location"]{border-color:#06b6d4;background:#ecfeff;color:#164e63;font-weight:800}.module01-note{border-color:#f59e0b;background:#fffbeb;color:#78350f!important}.module-end-section{margin-top:4rem;border-top:1px solid #cbd5e1;padding-top:3rem}.module-end-section>h2{color:#0f172a;font-size:1.5rem;font-weight:900}.module-end-section>h3{margin-top:1rem;color:#1e293b;font-weight:800}.module-end-section>ul,.module-end-section>p{margin-top:.75rem;color:#475569}.module-end-section article{margin-top:1rem;border:1px solid #cbd5e1;border-radius:.75rem;padding:1rem;color:#1e293b}.module-end-section article>div{display:grid;gap:.5rem;margin-top:.75rem}.module-end-section article button{border:1px solid #cbd5e1;border-radius:.65rem;padding:.7rem;text-align:left;color:#334155}.module-end-section article button[data-result="correct"]{border-color:#10b981;background:#ecfdf5;color:#065f46}.module-end-section article button[data-result="wrong"]{border-color:#f43f5e;background:#fff1f2;color:#9f1239}.module-end-section article small{display:block;margin-top:.65rem;color:#475569}.module-end-section a{display:flex;align-items:flex-start;gap:.5rem;color:#0e7490}.module-end-section>button:disabled{margin-top:1rem;border:1px solid #cbd5e1;border-radius:.75rem;padding:.7rem 1rem;color:#64748b}.module-complete{display:flex;width:100%;align-items:center;justify-content:center;gap:.5rem;margin-top:2rem;border-radius:.75rem;background:#059669;padding:.9rem;color:#fff;font-weight:900}.module01-info section{border:1px solid #cbd5e1;border-radius:.8rem;background:#fff;padding:1rem;color:#475569}.module01-info b{display:block;margin-top:.3rem;color:#0f172a}.theme-dark .module01-mobile-toc>span,.theme-dark .module01-toc h2{color:#cbd5e1}.themedato-dark .module01-mobile-toc select,.theme-dark .module01-mobile-toc select{border-color:#475569;background:#101b27;color:#f8fafc}.theme-dark .module01-toc{border-color:#334155}.theme-dark .module01-toc button{color:#aebdce}.theme-dark .module01-toc button[aria-current="location"]{border-color:#22d3ee;background:rgb(34 211 238 / .12);color:#e6faff}.theme-dark .module01-note{border-color:rgb(245 158 11 / .45);background:rgb(245 158 11 / .1);color:#fef3c7!important}.theme-dark .module-end-section{border-color:#334155}.theme-dark .module-end-section>h2,.theme-dark .module-end-section>h3{color:#f8fafc}.theme-dark .module-end-section>ul,.theme-dark .module-end-section>p,.theme-dark .module-end-section article,.theme-dark .module-end-section article button,.theme-dark .module-end-section article small{color:#cbd5e1}.theme-dark .module-end-section article,.theme-dark .module-end-section article button{border-color:#475569}.theme-dark .module01-info section{border-color:#334155;background:#101b27;color:#aebdce}.theme-dark .module01-info b{color:#f8fafc}
+
+/* ---------------------------------------------------------------------------
+   UI polish pass (shared). Kept last so it wins over the legacy layers above.
+   --------------------------------------------------------------------------- */
+
+/* Fira Code has no Thai glyphs: fall back to Noto Sans Thai per character so
+   Thai labels never render in a system monospace while codes/IDs stay mono. */
+.app-shell .font-mono,
+.app-shell [class*="font-mono"],
+.competition-section-title p, .competition-summary > p, .competition-eyebrow,
+.arena-kicker, .arena-label, .arena-panel-heading p, .arena-host-control > p, .arena-submit > div > p,
+.arena-incident > p, .arena-incident dt, .arena-profile > p, .learning-visual-kicker, .module01-inspector span {
+  font-family: "Fira Code", "Noto Sans Thai", ui-monospace, monospace;
+}
+
+/* Wide tracking spaces out Thai graphemes ("ก า ร"). In Thai mode keep it subtle. */
+html:lang(th) .app-shell :is([class*="tracking-wide"], [class*="tracking-[0."], [class*="tracking-[."]),
+html:lang(th) :is(.competition-section-title p, .competition-summary > p, .arena-label, .arena-panel-heading p, .arena-host-control > p, .arena-submit > div > p, .arena-incident > p, .arena-incident dt, .learning-visual-kicker, .module01-inspector span) {
+  letter-spacing: 0.02em !important;
+}
+
+/* Avoid one-word orphan lines in headings. `balance` is avoided on purpose:
+   it narrows Thai lines and forces more dictionary splits ("เชื่อม|ต่อ"). */
+.app-shell :is(h1, h2, h3) { text-wrap: pretty; }
+
+/* Admin: sidebar active item. A generic gradient-button rule forced #062233. */
+.admin-shell .admin-sidebar .admin-sidebar-link[data-active="true"],
+.admin-shell .admin-sidebar .admin-sidebar-link[data-active="true"] span { color: #0f172a !important; }
+.admin-shell.theme-dark .admin-sidebar .admin-sidebar-link[data-active="true"],
+.admin-shell.theme-dark .admin-sidebar .admin-sidebar-link[data-active="true"] span { color: #e6faff !important; }
+.admin-shell.theme-dark .admin-sidebar .admin-sidebar-link[data-active="true"] svg { color: #67e8f9 !important; }
+
+/* Admin light-mode accent text. `.theme-light .admin-shell` never matched
+   because the theme class is on the shell itself, leaving pale -300 tints. */
+.admin-shell.theme-light :is(.text-cyan-300, .text-cyan-200) { color: #0e7490 !important; }
+.admin-shell.theme-light .text-blue-300 { color: #1d4ed8 !important; }
+.admin-shell.theme-light .text-violet-300 { color: #6d28d9 !important; }
+.admin-shell.theme-light .text-emerald-300 { color: #047857 !important; }
+.admin-shell.theme-light :is(.text-amber-300, .text-orange-300) { color: #b45309 !important; }
+.admin-shell.theme-light :is(.text-rose-300, .text-red-300) { color: #be123c !important; }
+.admin-shell.theme-dark :is(input, select, textarea) { color-scheme: dark; }
+
+/* Admin: shared page header eyebrow, table and empty-state rhythm. */
+.admin-shell table th { font-size: 11px; white-space: nowrap; }
+.admin-shell table td[colspan] { color: var(--admin-text-muted) !important; }
+
+/* Learning list: locked modules use a secondary CTA. */
+.learning-cta-locked {
+  border-color: var(--ctf-border);
+  background: transparent;
+  color: var(--ctf-muted);
+}
+.learning-cta-locked:hover { border-color: var(--ctf-cyan); color: var(--ctf-text); }
+.dashboard-page-theme .learning-cta-locked { border-color: #cbd5e1; color: #475569; }
+.theme-dark .dashboard-page-theme .learning-cta-locked { border-color: #3b4652; color: #c3ccd6; }
+.dashboard-page-theme .learning-cta-locked:hover { border-color: #0891b2; color: #0e7490; }
+.theme-dark .dashboard-page-theme .learning-cta-locked:hover { border-color: #22d3ee; color: #e6faff; }
+
+/* Mission room: align gold accents with the app's cyan; red/green stay semantic. */
+.mission-room { --mission-accent: #0e7490; --mission-accent-border: rgb(8 145 178 / .45); --mission-accent-tint: rgb(8 145 178 / .08); }
+.theme-dark .mission-room { --mission-accent: #67e8f9; --mission-accent-border: rgb(34 211 238 / .45); --mission-accent-tint: rgb(34 211 238 / .1); }
+.app-shell .mission-room [class*="text-[#F5C542]"]:not(.mission-tone-warning) { color: var(--mission-accent); }
+.app-shell .mission-room [class*="border-[#F5C542]"]:not(.mission-tone-warning) { border-color: var(--mission-accent-border); }
+.app-shell .mission-room [class*="bg-[#F5C542]/"]:not(.mission-tone-warning) { background-color: var(--mission-accent-tint); }
+.app-shell .mission-room [class~="bg-[#F5C542]"]:not(.mission-tone-warning) { background-color: #22d3ee; color: #082f49; }
+.app-shell .mission-room [class~="bg-[#F5C542]"]:not(.mission-tone-warning):hover { background-color: #67e8f9; }
+.app-shell .mission-room [class*="shadow-[0_0_15px_rgba(245,197,66"] { box-shadow: none; }
+.app-shell .mission-room button[class*="hover:text-[#F5C542]"] { color: var(--ctf-muted); }
+.app-shell .mission-room button[class*="hover:text-[#F5C542]"]:hover { color: var(--mission-accent); }
+.mission-room .mission-tone-warning[class*="text-[#F5C542]"] { color: #b45309; border-color: rgb(180 83 9 / .35); }
+.theme-dark .mission-room .mission-tone-warning[class*="text-[#F5C542]"] { color: #fbbf24; border-color: rgb(251 191 36 / .35); }
+.mission-room .mission-task-brief { border-color: rgb(8 145 178 / .25) !important; background: #ecfeff !important; color: #334155 !important; }
+.mission-room .mission-task-brief-label { color: #0e7490 !important; }
+.theme-dark .mission-room .mission-task-brief { border-color: rgb(34 211 238 / .22) !important; background: rgb(34 211 238 / .06) !important; color: #cbd5e1 !important; }
+.theme-dark .mission-room .mission-task-brief-label { color: #67e8f9 !important; }
+.admin-shell.theme-light :is(.admin-sidebar, .admin-topbar) button[class*="bg-slate-800/"] { background-color: var(--admin-panel-soft) !important; color: #334155 !important; }
+.admin-shell.theme-dark :is(.admin-sidebar, .admin-topbar) button[class*="bg-slate-800/"] { background-color: var(--admin-panel-soft) !important; }
+
+/* Module pre/post-test: explicit light/dark tokens (no reliance on legacy class remaps). */
+.module-assessment {
+  --ma-surface: #ffffff; --ma-raised: #f8fafc; --ma-border: #dbe3ec; --ma-text: #0f172a; --ma-muted: #475569;
+  --ma-accent: #0e7490; --ma-success: #047857; --ma-danger: #be123c; --ma-selected: #ecfeff;
+}
+.theme-dark .module-assessment {
+  --ma-surface: #1a1d21; --ma-raised: #121416; --ma-border: #343a40; --ma-text: #f3f4f6; --ma-muted: #a3aab3;
+  --ma-accent: #67e8f9; --ma-success: #6ee7b7; --ma-danger: #fda4af; --ma-selected: rgb(34 211 238 / .12);
+}
+.module-assessment .ma-accent { color: var(--ma-accent); }
+.module-assessment .ma-success { color: var(--ma-success); }
+.module-assessment .ma-danger { color: var(--ma-danger); }
+.module-assessment .ma-border-success { border-color: color-mix(in srgb, var(--ma-success) 45%, transparent); }
+.module-assessment .ma-border-danger { border-color: color-mix(in srgb, var(--ma-danger) 45%, transparent); }
+.module-assessment .ma-danger-box { border-color: color-mix(in srgb, var(--ma-danger) 45%, transparent); background: color-mix(in srgb, var(--ma-danger) 10%, transparent); color: var(--ma-danger); }
+.module-assessment .ma-icon { border-color: color-mix(in srgb, var(--ma-accent) 35%, transparent); background: color-mix(in srgb, var(--ma-accent) 10%, transparent); color: var(--ma-accent); }
+.module-assessment .ma-option:hover { border-color: color-mix(in srgb, var(--ma-accent) 55%, var(--ma-border)); }
+.module-assessment .ma-option:has(:checked) { border-color: var(--ma-accent); background: var(--ma-selected); }
+.theme-light .module-test-status .text-emerald-400 { color: #047857; }

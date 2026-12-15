@@ -32,11 +32,11 @@ export const serviceLessons:Record<string,ServiceLesson[]>={
  s('ตรวจ Lease และแก้ปัญหา','Verify leases and troubleshoot','ตั้ง PC เป็น DHCP แล้วตรวจ IP/Mask/Gateway/DNS ทดสอบ Gateway และปลายทาง หากพบ 169.254.x.x ให้ตรวจ link, VLAN, pool, excluded address, จำนวน IP ว่าง และ relay ก่อน ใน Simulation Mode ของ Packet Tracer ดูข้อความ DORA เพื่อระบุขั้นที่หายไป','Set the PC to DHCP and inspect all parameters. For 169.254.x.x, check link, VLAN, pool, exclusions, free addresses, and relay. Inspect DORA messages in Packet Tracer Simulation Mode.','show ip dhcp binding\nshow ip dhcp pool\nshow ip dhcp conflict\nipconfig /all\nping 192.168.10.1')]
 };
 const definitions=[
- ['07','vlans','VLAN และ Trunk','VLANs and Trunks','SRWE_Module_3 VLAN.pdf',40],
- ['08','inter-vlan-routing','Inter-VLAN Routing','Inter-VLAN Routing','SRWE_Module_4 Inter-VLAN Routing.pdf',45],
- ['09','spanning-tree','STP และ RSTP','STP and RSTP','SRWE_Module_5 STP.pdf',40],
- ['10','etherchannel','EtherChannel และ LACP','EtherChannel and LACP','SRWE_Module_6 EtherChannel.pdf',40],
- ['11','dhcpv4','การตั้งค่าและตรวจสอบ DHCPv4','Configuring and Verifying DHCPv4','SRWE_Module_7 DHCPv4.pdf',45],
+ ['07','vlans','VLAN และ Trunk','VLAN and Trunk','SRWE_Module_3 VLAN.pdf',40],
+ ['08','inter-vlan-routing','การกำหนดเส้นทางระหว่าง VLAN (Inter-VLAN Routing)','Inter-VLAN Routing','SRWE_Module_4 Inter-VLAN Routing.pdf',45],
+ ['09','spanning-tree','STP และ RSTP','Spanning Tree Protocol and Rapid Spanning Tree Protocol','SRWE_Module_5 STP.pdf',40],
+ ['10','etherchannel','EtherChannel และ LACP','EtherChannel and Link Aggregation Control Protocol','SRWE_Module_6 EtherChannel.pdf',40],
+ ['11','dhcpv4','การตั้งค่าและตรวจสอบ DHCPv4','DHCPv4 Configuration and Verification','SRWE_Module_7 DHCPv4.pdf',45],
 ] as const;
 export const extendedCurriculum:LearningModuleMeta[]=definitions.map(([id,slug,th,en,file,minutes])=>({id,slug,title:l(th,en),description:serviceLessons[id][0].body,difficulty:l('กลาง','Intermediate'),minutes,sections:serviceLessons[id].map(x=>x.title),commands:serviceLessons[id].flatMap(x=>x.example?.split('\n')||[]),materials:[file],lab:{title:l(`ฝึกปฏิบัติ ${th}`,`${en} practice`),minutes:30,objectives:[l('ตั้งค่าตามตัวอย่างบนอุปกรณ์ใน Packet Tracer แล้วตรวจด้วยคำสั่ง show','Configure the Packet Tracer devices and verify with show commands'),l('ทดสอบการเชื่อมต่อ เก็บผลก่อนและหลังแก้ไข','Test connectivity and record evidence before and after changes')]}}));
 const checks:Record<string,[Localized,Localized[],number,Localized]>={

@@ -31,7 +31,7 @@ export const ExpandedLearningPage:React.FC<{meta:LearningModuleMeta;content:Lear
  const copy=async(code:string,id:string)=>{try{await navigator.clipboard.writeText(code);setCopied(id);}catch{setCopied('');}};
  const correct=content.quiz.filter((question,index)=>answers[index]===question.answer).length;
  const allAnswered=content.quiz.every((_,index)=>answers[index]!==undefined);
- const complete=async()=>{setBusy(true);setError('');try{await api.updateLearningProgress(meta.id,100);navigate('/missions');}catch(cause){setError(cause instanceof Error?cause.message:String(cause));}finally{setBusy(false);}};
+ const complete=async()=>{setBusy(true);setError('');try{await api.updateLearningProgress(meta.id,100);const posttest=document.getElementById('module-posttest');if(posttest)posttest.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});else navigate('/missions');}catch(cause){setError(cause instanceof Error?cause.message:String(cause));}finally{setBusy(false);}};
  const progress=Math.round(visited.size/sections.length*100);
  const auxiliaryTopics:Record<string,string>={'evidence-lab':th?'ลองวิเคราะห์สถานการณ์':'Analyze scenarios','mini-quiz':'Mini Quiz','practice-lab':'Practice Lab'};
  return <div className="module01-page expanded-course dashboard-page-theme mx-auto max-w-[1500px] space-y-6">

@@ -639,9 +639,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </svg>
             </div>
 
-            <div className="space-y-2 relative z-10 max-w-[240px]">
-              <h3 className="text-xl font-black text-white leading-tight">
-                {language === 'th' ? <>เชี่ยวชาญระบบเครือข่าย<br />ผ่านโจทย์จากสถานการณ์จริง</> : <>Master Networking<br />Through Real Challenges</>}
+            <div className="space-y-2 relative z-10 max-w-[320px]">
+              <h3 className="text-lg font-black text-white leading-snug sm:text-xl">
+                {language === 'th' ? <><span className="whitespace-nowrap">เชี่ยวชาญระบบเครือข่าย</span><br /><span className="whitespace-nowrap">ผ่านโจทย์จากสถานการณ์จริง</span></> : <>Master Networking<br />Through Real Challenges</>}
               </h3>
               <p className="text-slate-300 text-xs leading-relaxed">
                 {language === 'th' ? 'พัฒนาทักษะผ่านแล็บ สถานการณ์จริง และภารกิจรูปแบบ CTF' : 'Hands-on labs, real scenarios, and CTF-style missions to build your skills.'}

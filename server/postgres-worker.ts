@@ -16,7 +16,7 @@ const serialTables = new Set([
   'assessment_questions', 'assessment_results', 'user_learning_sessions',
   'activity_logs', 'password_reset_tokens', 'auth_sessions', 'learning_paths',
   'learning_path_stages', 'packet_tracer_labs', 'assessments',
-  'competition_bots', 'variants', 'flags',
+  'competition_rooms', 'competition_bots', 'variants', 'flags', 'variant_assignments', 'competition_disqualifications',
 ]);
 
 // Import only reusable course content from the local SQLite seed database.
@@ -100,7 +100,18 @@ async function importSqliteDatabase(sqlitePath: string): Promise<void> {
       const sqliteColumns = (sqlite.prepare(`PRAGMA table_info(${quoteIdentifier(table)})`).all() as Array<{ name: string }>).map((column) => column.name);
       const columns = sqliteColumns.filter((column) => pgColumns.has(column));
       if (!columns.length) continue;
-      const rows = sqlite.prepare(`SELECT * FROM ${quoteIdentifier(table)}`).all() as Array<Record<string, unknown>>;
+      // Module pre/post-test banks (module_id set) come only from the private
+      // importer (scripts/import-assessment-bank.mjs), never from the repo seed.
+      const hasModuleId = (name: string) => (sqlite.prepare(`PRAGMA table_info(${quoteIdentifier(name)})`).all() as Array<{ name: string }>).some((column) => column.name === 'module_id');
+      let where = '';
+      if ((table === 'assessments' || table === 'assessment_questions') && hasModuleId(table)) where = ' WHERE module_id IS NULL';
+      if (table === 'assessment_question_assignments') {
+        const excluded = ['assessments', 'assessment_questions']
+          .filter((name) => sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name) && hasModuleId(name))
+          .map((name) => `${name === 'assessments' ? 'assessment_id' : 'question_id'} NOT IN (SELECT id FROM ${name} WHERE module_id IS NOT NULL)`);
+        if (excluded.length) where = ` WHERE ${excluded.join(' AND ')}`;
+      }
+      const rows = sqlite.prepare(`SELECT * FROM ${quoteIdentifier(table)}${where}`).all() as Array<Record<string, unknown>>;
       const names = columns.map(quoteIdentifier).join(',');
       const batchSize = 200;
       for (let offset = 0; offset < rows.length; offset += batchSize) {

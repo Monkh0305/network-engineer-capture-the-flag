@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from './db.ts';
+import { MODULE_ID_PATTERN, normalizedGain } from './moduleAssessments.ts';
 
 export const adminAssessmentsRouter = Router();
 const assessmentTypes = new Set(['pretest', 'posttest']);
@@ -36,11 +37,12 @@ function assessmentRow(id: number) {
     FROM assessments a WHERE a.id=?`).get(id);
 }
 function setActive(id: number, isActive: boolean) {
-  const item = db.prepare('SELECT assessment_type FROM assessments WHERE id=?').get(id) as { assessment_type: string } | undefined;
+  const item = db.prepare('SELECT assessment_type,module_id FROM assessments WHERE id=?').get(id) as { assessment_type: string; module_id: string | null } | undefined;
   if (!item) return false;
   db.exec('BEGIN');
   try {
-    if (isActive) db.prepare('UPDATE assessments SET is_active=0 WHERE assessment_type=?').run(item.assessment_type);
+    // Module tests (migration 011) are one active set per module, not per type.
+    if (isActive) db.prepare("UPDATE assessments SET is_active=0 WHERE assessment_type=? AND COALESCE(module_id,'')=?").run(item.assessment_type, item.module_id || '');
     db.prepare('UPDATE assessments SET is_active=?,updated_at=? WHERE id=?').run(isActive ? 1 : 0, new Date().toISOString(), id);
     db.exec('COMMIT'); return true;
   } catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -88,7 +90,7 @@ adminAssessmentsRouter.get('/results/aggregate', (_req, res) => {
   try {
     const metrics = db.prepare(`WITH ranked AS (
       SELECT user_id,assessment_type,score,ROW_NUMBER() OVER(PARTITION BY user_id,assessment_type ORDER BY completed_at DESC,id DESC) AS rank
-      FROM assessment_results
+      FROM assessment_results WHERE assessment_type IN ('pretest','posttest')
     ), latest AS (SELECT user_id,assessment_type,score FROM ranked WHERE rank=1), paired AS (
       SELECT user_id,MAX(CASE WHEN assessment_type='pretest' THEN score END) AS pre,
         MAX(CASE WHEN assessment_type='posttest' THEN score END) AS post FROM latest GROUP BY user_id
@@ -97,6 +99,44 @@ adminAssessmentsRouter.get('/results/aggregate', (_req, res) => {
       COUNT(*) AS numberOfParticipants,COUNT(CASE WHEN pre IS NOT NULL AND post IS NOT NULL THEN 1 END) AS pairedParticipants FROM paired`).get();
     res.json({ metrics });
   } catch (error: any) { res.status(500).json({ error: error.message }); }
+});
+
+// Per-module pre/post-test summary. Pre = first pretest, post = FIRST posttest per user (retakes are review only).
+adminAssessmentsRouter.get('/modules/results', (req, res) => {
+  try {
+    const moduleFilter = req.query.moduleId ? String(req.query.moduleId) : null;
+    if (moduleFilter && !MODULE_ID_PATTERN.test(moduleFilter)) return res.status(400).json({ error: 'Invalid module id' });
+    const rows = db.prepare(`SELECT user_id AS userId,module_id AS moduleId,assessment_type AS assessmentType,score
+      FROM assessment_results WHERE module_id IS NOT NULL AND assessment_type IN ('module_pretest','module_posttest')
+      ${moduleFilter ? 'AND module_id=?' : ''} ORDER BY completed_at ASC,id ASC`).all(...(moduleFilter ? [moduleFilter] : [])) as unknown as Array<{ userId: number; moduleId: string; assessmentType: string; score: number }>;
+    const byModule = new Map<string, { pre: Map<number, number>; post: Map<number, number> }>();
+    for (const row of rows) {
+      const entry = byModule.get(row.moduleId) || { pre: new Map(), post: new Map() };
+      byModule.set(row.moduleId, entry);
+      if (row.assessmentType === 'module_pretest') { if (!entry.pre.has(row.userId)) entry.pre.set(row.userId, Number(row.score)); }
+      else if (!entry.post.has(row.userId)) entry.post.set(row.userId, Number(row.score)); // first post-test = research score
+    }
+    const average = (values: number[]) => values.length ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10 : null;
+    const modules = [...byModule.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([moduleId, entry]) => {
+      const paired = [...entry.pre.keys()].filter((userId) => entry.post.has(userId));
+      const pairedPre = average(paired.map((userId) => entry.pre.get(userId) as number));
+      const pairedPost = average(paired.map((userId) => entry.post.get(userId) as number));
+      return {
+        moduleId,
+        pretestParticipants: entry.pre.size,
+        posttestParticipants: entry.post.size,
+        pairedParticipants: paired.length,
+        averagePreTest: average([...entry.pre.values()]),
+        averagePostTest: average([...entry.post.values()]),
+        averageImprovement: average(paired.map((userId) => (entry.post.get(userId) as number) - (entry.pre.get(userId) as number))),
+        normalizedGain: normalizedGain(pairedPre, pairedPost),
+      };
+    });
+    res.json({ modules });
+  } catch (error: any) {
+    console.error('Module assessment aggregate failed', error);
+    res.status(500).json({ error: 'Unable to load module assessment results' });
+  }
 });
 
 adminAssessmentsRouter.get('/results', (req, res) => {

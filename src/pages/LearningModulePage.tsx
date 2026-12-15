@@ -12,17 +12,24 @@ import { Module02LongPage } from '../components/learning/Module02LongPage';
 import { Module01LongPage } from '../components/learning/Module01LongPage';
 import { Module03LongPage } from '../components/learning/Module03LongPage';
 import { Module04LongPage } from '../components/learning/Module04LongPage';
+import { ModuleAssessmentGate } from '../components/learning/ModuleAssessmentGate';
+import { ExpandedLearningPage } from '../components/learning/ExpandedLearningPage';
+import { courseSections } from '../content/learning/expandedCourse';
+import { conceptFlows } from '../content/learning/conceptFlows';
 
 export const LearningModulePage:React.FC=()=>{
  const {slug}=useParams(); const navigate=useNavigate(); const {language}=useLanguage(); const meta=curriculum.find(x=>x.slug===slug); const content=learningModules.find(x=>x.id===meta?.id); const [answers,setAnswers]=useState<Record<number,number>>({}); const tr=(th:string,en:string)=>language==='th'?th:en;
  if(!meta||!content)return <Navigate to="/missions" replace/>;
- if(meta.id==='01')return <Module01LongPage meta={meta} content={content}/>;
- if(meta.id==='02')return <Module02LongPage meta={meta} content={content}/>;
- if(meta.id==='03')return <Module03LongPage meta={meta} content={content}/>;
- if(meta.id==='04')return <Module04LongPage meta={meta} content={content}/>;
- const complete=async()=>{await api.updateLearningProgress(meta.id,100);navigate('/missions')};
+ const gate=(lesson:React.ReactNode)=><ModuleAssessmentGate key={meta.id} moduleId={meta.id} title={meta.title}>{lesson}</ModuleAssessmentGate>;
+ if(meta.id==='01')return gate(<Module01LongPage meta={meta} content={content}/>);
+ if(meta.id==='02')return gate(<Module02LongPage meta={meta} content={content}/>);
+ if(meta.id==='03')return gate(<Module03LongPage meta={meta} content={content}/>);
+ if(meta.id==='04')return gate(<Module04LongPage meta={meta} content={content}/>);
+ // Modules 07-17 only have expanded-course content (no LessonSection profile).
+ if(Number(meta.id)>=7&&courseSections[meta.id]&&conceptFlows[meta.id])return gate(<ExpandedLearningPage meta={meta} content={content}/>);
+ const complete=async()=>{await api.updateLearningProgress(meta.id,100);const posttest=document.getElementById('module-posttest');if(posttest)posttest.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});else navigate('/missions')};
  const details=lessonDetails[meta.id] || [];
- return <div className="dashboard-page-theme mx-auto max-w-[1500px] space-y-5"><button onClick={()=>navigate('/missions')} className="flex items-center gap-2 text-sm text-cyan-300"><ArrowLeft size={17}/>{tr('กลับหน้าการเรียนรู้','Back to Learning')}</button>
+ return gate(<div className="dashboard-page-theme mx-auto max-w-[1500px] space-y-5"><button onClick={()=>navigate('/missions')} className="flex items-center gap-2 text-sm text-cyan-300"><ArrowLeft size={17}/>{tr('กลับหน้าการเรียนรู้','Back to Learning')}</button>
   <header className="rounded-2xl border border-cyan-400/20 bg-[#0d1722] p-6"><span className="font-mono text-sm text-cyan-400">{tr('บทที่','MODULE')} {meta.id}</span><h1 className="mt-2 text-3xl font-black text-slate-50">{meta.title[language]}</h1><p className="mt-3 max-w-4xl text-slate-400">{meta.description[language]}</p></header>
   <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)_260px]"><nav aria-label={tr('หัวข้อบทเรียน','Lesson sections')} className="h-fit rounded-xl border border-slate-700 bg-[#101b27] p-4 lg:sticky lg:top-28"><b>{tr('หัวข้อบทเรียน','Sections')}</b><ol className="mt-3 space-y-1">{meta.sections.map((s,i)=><li key={i}><a href={`#section-${i}`} className="block rounded-lg px-2 py-1.5 text-xs text-slate-400 hover:bg-cyan-400/10 hover:text-cyan-300">{String(i+1).padStart(2,'0')} {s[language]}</a></li>)}</ol></nav>
    <main className="min-w-0 space-y-5">{meta.id!=='04'&&<section className="rounded-xl border border-slate-700 bg-[#101b27] p-5"><LearningDiagram type={content.diagram} language={language}/></section>}
@@ -35,5 +42,5 @@ export const LearningModulePage:React.FC=()=>{
     <button onClick={()=>void complete()} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 font-black text-slate-950"><CheckCircle2/>{tr('ทำเครื่องหมายว่าเรียนจบ','Mark module complete')}</button>
    </main>
    <aside className="h-fit space-y-4 lg:sticky lg:top-28"><section className="rounded-xl border border-slate-700 bg-[#101b27] p-4"><b>{tr('เอกสารหลัก','Primary materials')}</b><ul className="mt-3 space-y-3">{meta.materials.map((name,i)=><li key={name}><a href={materialUrl(name)} target="_blank" rel="noopener noreferrer" className="flex gap-2 text-xs text-cyan-300 hover:underline"><ExternalLink size={14}/><span>[{i+1}] {name}<small className="block text-slate-500">{tr('เอกสารประกอบรายวิชาที่ผู้ใช้จัดเตรียม','Provided course material')}</small></span></a></li>)}</ul></section><section className="rounded-xl border border-slate-700 bg-[#101b27] p-4"><BookOpen className="text-cyan-400"/><p className="mt-2 text-xs text-slate-400">{tr('เนื้อหาถูกเรียบเรียงใหม่จากเอกสารหลัก ไม่ได้คัดลอกข้อความทั้งย่อหน้า','Content is independently summarized from the primary materials; full paragraphs are not reproduced.')}</p></section></aside>
-  </div></div>;
+  </div></div>);
 };

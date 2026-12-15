@@ -23,7 +23,7 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({ user, theme, currentIt
         </button>
         <div className="min-w-0">
           <div className="admin-breadcrumb flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 sm:text-xs">
-            <span>Admin</span><ChevronRight className="h-3.5 w-3.5" /><span className="truncate text-cyan-300">{currentItem.label[language]}</span>
+            <span className="shrink-0 whitespace-nowrap">Admin</span><ChevronRight className="h-3.5 w-3.5 shrink-0" /><span className="truncate text-cyan-300">{currentItem.label[language]}</span>
           </div>
           <h1 className="admin-page-title mt-1 truncate text-lg font-black text-white sm:text-xl">{currentItem.label[language]}</h1>
         </div>
