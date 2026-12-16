@@ -308,6 +308,8 @@ competitionsRouter.delete('/rooms/:code/bots/:botId', (req, res) => {
 competitionsRouter.post('/rooms/:code/cancel', (req, res) => {
   const access = requireMember(req, req.params.code);
   if ('error' in access) return res.status(access.status).json({ error: access.error });
+  // Same rule as /end: a legacy host stored as a member competes and must not void the room.
+  if (access.room.hostUserId === access.user.id && access.member) return res.status(403).json({ error: 'A host who competes cannot cancel the competition' });
   if (access.room.hostUserId === access.user.id) {
     const now = new Date().toISOString();
     db.prepare("UPDATE competition_rooms SET status='cancelled',ended_at=?,ended_by=?,end_reason='host_cancelled' WHERE id=? AND status NOT IN ('finished','cancelled')")

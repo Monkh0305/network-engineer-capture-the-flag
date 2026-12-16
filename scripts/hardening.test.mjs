@@ -46,6 +46,17 @@ test('rate-limit sweep keeps buckets that are still inside their own window', ()
   }
 });
 
+test('rate-limit namespaces are isolated: flooding reset keys never evicts other buckets', () => {
+  resetRateLimits();
+  try {
+    for (const key of ['flag:room:1:7', 'module-assessment:01:7', 'profile:7']) assert.equal(allowRateLimited(key, 1, 60 * 1000), true);
+    for (let index = 0; index <= 50000; index += 1) allowRateLimited(`reset:flood-${index}`, 5, 15 * 60 * 1000);
+    for (const key of ['flag:room:1:7', 'module-assessment:01:7', 'profile:7']) assert.equal(allowRateLimited(key, 1, 60 * 1000), false, key);
+  } finally {
+    resetRateLimits();
+  }
+});
+
 test('profile update strips control/bidi characters and is rate limited', async () => {
   resetRateLimits();
   const saved = await putProfile({ displayName: 'Safe\u202EName\u0007\u200B', bio: 'x\u2066y\u0000\r\nline\n\n\n\nend\u200B', avatar: null });

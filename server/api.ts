@@ -365,9 +365,11 @@ function passwordResetRedirectUrl(): string | null {
   return origin ? `${origin}/reset-password` : null;
 }
 
-// Netlify sets x-nf-client-connection-ip itself; without it fall back to Express' socket address.
+// Netlify sets x-nf-client-connection-ip itself, so it is trusted only on the Netlify runtime;
+// elsewhere a client could spoof it, so use Express' socket address.
 function clientIp(req: Request): string | null {
-  return req.get('x-nf-client-connection-ip')?.trim() || req.ip || null;
+  const onNetlify = Boolean(process.env.NETLIFY || process.env.LAMBDA_TASK_ROOT);
+  return (onNetlify ? req.get('x-nf-client-connection-ip')?.trim() : '') || req.ip || req.socket?.remoteAddress || null;
 }
 
 const PASSWORD_RESET_MIN_RESPONSE_MS = 1200;
@@ -1504,7 +1506,9 @@ apiRouter.get('/api/download/lab/:filename', (req, res) => {
 // send stack traces or internal messages to the client. Also mounted at app level (after the
 // API) so app-level middleware errors such as malformed JSON bodies are covered too.
 export function apiErrorHandler(err: any, _req: Request, res: Response, next: NextFunction) {
-  console.error('Unhandled API error', err);
+  // body-parser errors ('entity.parse.failed', …) carry the raw body, which may hold passwords.
+  if (typeof err?.type === 'string' && err.type.startsWith('entity.')) console.error('Unhandled API error', { type: err.type, status: err.status });
+  else console.error('Unhandled API error', err);
   if (res.headersSent) return next(err);
   const status = Number(err?.status || err?.statusCode);
   res.status(status >= 400 && status < 500 ? status : 500).json({ error: status >= 400 && status < 500 ? 'Invalid request' : 'Internal error' });

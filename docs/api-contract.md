@@ -116,7 +116,7 @@
 | POST | `/api/competitions/rooms/:code/start` | – | host เท่านั้น → `countdown` 4 วินาที → `running`; (planned) 409 `INSUFFICIENT_VARIANTS` เหมือนตอนสร้าง (เผื่อ admin ปิด variant ระหว่างรอ) |
 | POST | `/api/competitions/rooms/:code/bots` | `{ count (1–10), difficulty: 'easy'\|'medium'\|'hard'\|'mixed', displayName?, avatar? }` | host เท่านั้น, ทำได้ใน lobby |
 | DELETE | `/api/competitions/rooms/:code/bots/:botId` | – | host เท่านั้น, ทำได้ใน lobby |
-| POST | `/api/competitions/rooms/:code/cancel` | – | host → ยกเลิกห้อง; คนอื่น → ออกจากห้อง; `{ success: true }`; ห้องที่ `finished`/`cancelled` แล้วไม่เปลี่ยนอะไร |
+| POST | `/api/competitions/rooms/:code/cancel` | – | host → ยกเลิกห้อง; คนอื่น → ออกจากห้อง; `{ success: true }`; ห้องที่ `finished`/`cancelled` แล้วไม่เปลี่ยนอะไร; host ที่มีแถวสมาชิก (ห้องเก่า) → 403 เหมือน `/end` |
 | POST | `/api/competitions/rooms/:code/end` | – | host ที่ไม่ได้แข่งเท่านั้น (host ที่มีแถวสมาชิกในห้องเก่า → 403), ทำได้ตอน countdown หรือ running → `status: 'finished'`, `endReason: 'host_ended'` (เดิม `cancelled`/`host_cancelled`); เรียกซ้ำเมื่อจบแล้วได้ 200 พร้อม state เดิม (ผลไม่เปลี่ยน); 409 ใน lobby |
 | GET | `/api/competitions/rooms/:code/leaderboard` | – | `{ leaderboard: CompetitionMember[] }` พร้อม score/rank; host ที่ไม่ได้แข่งได้ทุกเวลา, ผู้เล่นได้เมื่อห้อง `finished`/`cancelled` เท่านั้น (นอกนั้น 403) |
 | GET | `/api/competitions/rooms/:code/hints?missionId=` | – | `{ hints: [{ id, hintOrder, penalty, hintText \| null, isUnlocked }] }`; ไม่มี `penalty` สำหรับผู้เล่นระหว่างแข่ง |

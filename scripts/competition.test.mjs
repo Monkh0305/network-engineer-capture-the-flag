@@ -280,6 +280,30 @@ test('profiles persist personal edits without changing another account or scorin
   assert.equal((await fetch(base + '/profile')).status, 401);
 });
 
+test('host cannot compete, players see only public fields of others, legacy competing host cannot end or cancel', async () => {
+  const { code, id } = await room({ bots: true });
+  const route = `/rooms/${code}`;
+  assert.equal((await request(0, `${route}/missions/${missionIds[0]}/variant`)).status, 409);
+  const flag = await roomFlag(2, route, missionIds[0]);
+  assert.equal((await request(2, `${route}/flag`, 'POST', { missionId: missionIds[0], flag })).data.success, true);
+  const view = (await request(1, route)).data;
+  assert.equal(view.room.status, 'running');
+  const allowed = ['userId', 'username', 'joinedAt', 'isBot', 'avatar', 'isCurrentUser', 'status'];
+  const others = view.members.filter(member => !member.isCurrentUser);
+  assert.equal(others.length, 2);
+  for (const member of others) {
+    assert.deepEqual(Object.keys(member).filter(key => !allowed.includes(key)), []);
+    for (const key of ['correctCount', 'solvedCount', 'lastSolvedAt', 'hintsUsed', 'elapsedMs', 'finishedAt', 'botDifficulty']) assert.equal(key in member, false, key);
+  }
+  assert.equal(typeof view.members.find(member => member.isCurrentUser).solvedCount, 'number');
+  assert.equal((await request(0, route)).data.members.find(member => member.username === 'player-two-test').solvedCount, 1);
+  // Rooms created before the host stopped being a member still have a host member row.
+  db.prepare('INSERT INTO competition_members(room_id,user_id,joined_at) SELECT ?,id,? FROM users WHERE username=?').run(id, new Date().toISOString(), 'host-test');
+  assert.equal((await request(0, `${route}/end`, 'POST')).status, 403);
+  assert.equal((await request(0, `${route}/cancel`, 'POST')).status, 403);
+  assert.equal(db.prepare('SELECT status FROM competition_rooms WHERE id=?').get(id).status, 'running');
+});
+
 test('profile history contains finished player rooms only with the same final standings', async () => {
   const live = await room();
   const profile = (await request(1, '/profile')).data;
