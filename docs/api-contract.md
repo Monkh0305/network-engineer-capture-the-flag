@@ -266,7 +266,7 @@
 | Method | Path | Input | Response / กติกา |
 |---|---|---|---|
 | GET | `/api/competitions/rooms/:code/missions/:missionId/variant` | – | `{ variant: MissionVariantPublic \| null }`; ห้องต้อง `running`; สุ่ม variant ต่อ (ผู้ใช้, ภารกิจ, ห้อง) ครั้งแรก โดย **เลี่ยง variant ที่ผู้ใช้เคยได้ (โหมดฝึกหรือห้องอื่น)** ถ้ายังมีตัวอื่นที่ active; 403 ไม่ใช่สมาชิก/ถูกตัดสิทธิ์, 404 ไม่มีภารกิจในห้อง, 409 ห้องไม่ได้ running |
-| GET | `/api/competitions/rooms/:code/missions/:missionId/lab` | – | ไฟล์ `.pka` ของ variant ที่ได้รับ หรือไฟล์ที่ admin อัปโหลดให้ภารกิจ; 404 ไม่มีไฟล์ (client ใช้ `/api/download/lab/mission/:id` แทน), 409, 410 |
+| GET | `/api/competitions/rooms/:code/missions/:missionId/lab` | – | ไฟล์ `.pka` ของ variant ที่ได้รับ หรือไฟล์ที่ admin อัปโหลดให้ภารกิจ; 404 ไม่มีไฟล์ (client **ห้าม** fallback ไป `/api/download/lab/mission/:id` เพราะจะได้ไฟล์ของ variant โหมดฝึก ไม่ใช่ของห้อง), 409, 410 |
 | POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ตรวจกับ variant ของห้องเท่านั้น: flag ของ variant ตัวเอง → ให้คะแนนตามเดิม; flag ของ variant ที่ **ผู้ใช้เคยได้เอง** (โหมดฝึก/ห้องอื่น) → ถือว่าผิด `{ success:false, message }` (ไม่ตัดสิทธิ์); flag ของ variant ที่ **ผู้ใช้ไม่เคยได้** → บันทึก `competition_disqualifications`, สมาชิกได้ `status: 'disqualified'` และตอบ **403 `{ error: 'COMPETITION_DISQUALIFIED', disqualified: true }`**; อย่างอื่น → `{ success:false, message }` (200); **ห้องแข่งไม่รับ `target_flag` เลย**; 503 ไม่ได้ตั้ง pepper; สมาชิกที่ถูกตัดสิทธิ์ส่งต่อไม่ได้ (403 `COMPETITION_DISQUALIFIED`); 429 ส่งถี่เกิน |
 
 > `CompetitionRoomState.members[].status` อาจเป็น `'disqualified'` (client แปล TH/EN เอง) · route อื่นที่ต้อง running (hint, questions, answer, finish) คืน 409 สำหรับสมาชิกที่ถูกตัดสิทธิ์
