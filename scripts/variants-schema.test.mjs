@@ -200,13 +200,13 @@ test('migration 014 adds the module pre-test unique index but never deletes dupl
 
 test('supabase/schema.sql declares the new objects idempotently with RLS on new tables',()=>{
  const schema=readFileSync(path.join(projectRoot,'supabase','schema.sql'),'utf8');
- for(const table of ['variant_assignments','competition_disqualifications','learning_module_progress']){
+ for(const table of ['variant_assignments','competition_disqualifications','learning_module_progress','learning_module_labs','user_profiles']){
   assert.match(schema,new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\(`));
   assert.match(schema,new RegExp(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`));
  }
  assert.match(schema,/-- 013_assessment_bilingual_bank[\s\S]*CREATE UNIQUE INDEX IF NOT EXISTS uq_assessment_questions_module_external ON assessment_questions\(module_id, external_id\) WHERE external_id IS NOT NULL;/);
  assert.match(schema,/ALTER TABLE assessment_results ADD COLUMN IF NOT EXISTS bank_version INTEGER;/);
- const block014=schema.slice(schema.indexOf('-- 014_module_pretest_unique'));
+ const block014=schema.slice(schema.indexOf('-- 014_module_pretest_unique'),schema.indexOf('-- 015_learning_module_labs'));
  assert.match(block014,/CREATE UNIQUE INDEX IF NOT EXISTS uq_assessment_results_module_pretest ON assessment_results\(user_id, module_id\) WHERE module_id IS NOT NULL AND assessment_type = ''module_pretest''/);
  assert.match(block014,/HAVING COUNT\(\*\) > 1/);assert.doesNotMatch(block014,/\b(DELETE|TRUNCATE|DROP)\b/);
  const appended=schema.slice(schema.indexOf('-- 010_mission_variants_anti_cheat'));

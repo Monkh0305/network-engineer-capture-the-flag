@@ -601,3 +601,27 @@ BEGIN
     RAISE WARNING '014_module_pretest_unique skipped: % duplicate (user_id, module_id) module_pretest groups in assessment_results', duplicate_groups;
   END IF;
 END $$;
+
+-- 015_learning_module_labs --------------------------------------------------
+-- Packet Tracer file metadata per learning module '01'..'17'
+-- (server/learningLabs.ts). The file itself lives in server storage.
+CREATE TABLE IF NOT EXISTS learning_module_labs (
+  module_id TEXT PRIMARY KEY,
+  original_filename TEXT NOT NULL,
+  stored_filename TEXT NOT NULL UNIQUE,
+  file_size INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE learning_module_labs ENABLE ROW LEVEL SECURITY;
+
+-- 016_user_profiles ---------------------------------------------------------
+-- Player display name, bio and avatar data URL (server/playerProfile.ts).
+-- Learner data: not part of the SQLite seed import.
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  display_name TEXT NOT NULL,
+  bio TEXT NOT NULL DEFAULT '',
+  avatar_data TEXT,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;

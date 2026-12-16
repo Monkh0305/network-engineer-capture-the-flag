@@ -22,7 +22,8 @@ playerProfileRouter.get('/profile', (req, res) => {
     ORDER BY room.ended_at DESC,room.id DESC`).all(user.id) as Array<{ code: string }>;
   const history = rooms.flatMap(({ code }) => {
     const state = roomState(req, code);
-    if ('error' in state) return [];
+    // Narrow on 'members': roomState's inferred error branch also carries an optional error key.
+    if (!('members' in state)) return [];
     const me = state.members.find((member: any) => member.isCurrentUser);
     if (!me) return [];
     return [{ code, name: state.room.roomName, endedAt: state.room.endedAt,

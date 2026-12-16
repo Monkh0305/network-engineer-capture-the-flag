@@ -39,6 +39,8 @@ import {
 import { geminiRouter } from './gemini.ts';
 import { competitionsRouter } from './competitions.ts';
 import { moduleAssessmentsRouter } from './moduleAssessments.ts';
+import { learningLabsRouter } from './learningLabs.ts';
+import { playerProfileRouter } from './playerProfile.ts';
 
 // Netlify's Supabase schema is provisioned before deployment. Avoid running
 // synchronous migrations and demo-data seeding during each function cold start.
@@ -477,6 +479,9 @@ apiRouter.use('/api/admin/analytics', requireAdmin, adminAnalyticsRouter);
 apiRouter.use('/api/admin', requireAdmin, adminReportsRouter);
 apiRouter.use('/api/ai', geminiRouter);
 apiRouter.use('/api/competitions', competitionsRouter);
+apiRouter.use('/api/competitions', playerProfileRouter);
+// GET list/download are for any user; PUT /:moduleId/file applies requireAdmin inside the router.
+apiRouter.use('/api/learning/labs', learningLabsRouter);
 apiRouter.use('/api/assessment/modules', moduleAssessmentsRouter);
 
 const learningSessionTypes = new Set(['mission', 'learning_path', 'assessment', 'packet_tracer', 'other_learning']);

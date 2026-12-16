@@ -117,7 +117,7 @@ function requireRunning(access: { room: any; member: any }) {
   return null;
 }
 
-function roomState(req: Request, code: string) {
+export function roomState(req: Request, code: string) {
   const access = requireMember(req, code);
   if ('error' in access) return access;
   updateRoomClock(access.room);

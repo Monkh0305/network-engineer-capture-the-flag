@@ -492,6 +492,31 @@ function migrateModulePretestUniqueSchema() {
   `).run(new Date().toISOString());
 }
 
+// 015: Packet Tracer file per learning module (server/learningLabs.ts). Same DDL as
+// initializeLearningLabs(); the file itself lives in server storage, not the DB.
+function migrateLearningModuleLabsSchema() {
+  db.exec(`CREATE TABLE IF NOT EXISTS learning_module_labs (
+    module_id TEXT PRIMARY KEY, original_filename TEXT NOT NULL, stored_filename TEXT NOT NULL UNIQUE,
+    file_size INTEGER NOT NULL, updated_at TEXT NOT NULL)`);
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('015_learning_module_labs', ?)
+  `).run(new Date().toISOString());
+}
+
+// 016: player profile (server/playerProfile.ts). Same DDL as initializePlayerProfiles().
+function migrateUserProfilesSchema() {
+  db.exec(`CREATE TABLE IF NOT EXISTS user_profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', avatar_data TEXT,
+    updated_at TEXT NOT NULL
+  )`);
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('016_user_profiles', ?)
+  `).run(new Date().toISOString());
+}
+
 function migrateAuthenticationSchema() {
   const userColumns = db.prepare('PRAGMA table_info(users)').all() as unknown as TableColumn[];
   const hasColumn = (name: string) => userColumns.some((column) => column.name === name);
@@ -794,6 +819,8 @@ export function initDatabase() {
   migrateRowLevelSecurityRecord();
   migrateAssessmentBilingualBankSchema();
   migrateModulePretestUniqueSchema();
+  migrateLearningModuleLabsSchema();
+  migrateUserProfilesSchema();
 
   // Seed default missions if empty
   const missionCount = db.prepare('SELECT COUNT(*) as count FROM missions').get() as { count: number };
