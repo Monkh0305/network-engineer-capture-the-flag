@@ -5,7 +5,8 @@ import { logActivity } from './activity.ts';
 import { getStoredLabForMission, sendStoredFile, sendStoredLab } from './adminPacketTracer.ts';
 import { FlagConfigError } from './flags.ts';
 import { allowFlagSubmission } from './rate-limit.ts';
-import { assignVariant, checkVariantFlag, countActiveVariants, getAssignedVariant, logFlagSubmission, toPublicVariant, userHeldVariant } from './variants.ts';
+import { assignVariant, checkVariantFlag, countActiveVariants, getAssignedVariant, logFlagSubmission, redirectToDriveLab, resolveVariantLab, toPublicVariant, VARIANT_LAB_MISSING } from './variants.ts';
+import { checkAndAwardAchievements } from './adminAchievements.ts';
 import { compareStandings, missionScore } from './competition-scoring.ts';
 
 export const competitionsRouter = Router();
@@ -55,13 +56,16 @@ function requireMember(req: Request, code: string) {
   return { room, user, member };
 }
 
-// Scores, ranks and others' progress stay hidden until the room has ended. Only a host who is not
-// competing (no member row) sees them live; a legacy host with a member row is treated as a player.
+// Live ranking (proposal 2.3.1.7 / 2.4.4): every member sees rank, score, solved count and status of
+// everyone while the room runs. Other members' details (hints, timings, bot difficulty) stay hidden until
+// the room has ended; only a host who is not competing (no member row) sees them live. A legacy host
+// with a member row is treated as a player.
 const isSpectatingHost = (access: { room: any; user: { id: number }; member: any }) => access.room.hostUserId === access.user.id && !access.member;
 const resultsRevealed = (room: any, spectatingHost: boolean) => spectatingHost || room.status === ROOM_STATUS.FINISHED || room.status === ROOM_STATUS.CANCELLED;
-// Fields of another member that are safe to show while results are hidden.
-const publicMember = (member: any) => ({ userId: member.userId, username: member.username, joinedAt: member.joinedAt, isBot: member.isBot,
-  avatar: member.avatar, isCurrentUser: member.isCurrentUser, status: member.status === 'active' ? 'active' : 'finished' });
+// Whitelisted fields of another member on the live leaderboard (no flags, variants, answers or hints).
+const liveMember = (member: any) => ({ userId: member.userId, username: member.username, joinedAt: member.joinedAt, isBot: member.isBot,
+  avatar: member.avatar ?? null, isCurrentUser: member.isCurrentUser, rank: member.rank, score: Number(member.score) || 0,
+  solvedCount: Number(member.solvedCount) || 0, status: member.status });
 
 // Ends a running room once it has at least one participant (member who has not left, or bot)
 // and nobody is still active. Disqualified members are stored as finished, so they never block.
@@ -122,9 +126,13 @@ function remainingSeconds(room: any, nowMs = Date.now()) {
 // Protected actions always verify expiry. This sweep additionally closes an
 // idle running room even when no participant is currently sending requests.
 const competitionClock = setInterval(() => {
-  const rooms = db.prepare(`SELECT id,status,duration_seconds AS durationSeconds,started_at AS startedAt
-    FROM competition_rooms WHERE status='running'`).all() as any[];
-  rooms.forEach(updateRoomClock);
+  try {
+    const rooms = db.prepare(`SELECT id,status,duration_seconds AS durationSeconds,started_at AS startedAt
+      FROM competition_rooms WHERE status='running'`).all() as any[];
+    rooms.forEach(updateRoomClock);
+  } catch (err) {
+    console.error('competition clock sweep failed', err);
+  }
 }, 1000);
 competitionClock.unref();
 
@@ -177,10 +185,9 @@ export function roomState(req: Request, code: string) {
   const serverNow = Date.now();
   return {
     room: { ...access.room, remainingSeconds: remainingSeconds(access.room, serverNow) },
-    missions: revealed ? missions : missions.map(({ scoreValue: _scoreValue, ...mission }) => mission),
-    // While hidden, list in join order so the order does not leak the standings.
-    // The caller's own row keeps its progress (without score/rank); other rows carry public fields only.
-    members: revealed ? withRanks : [...withRanks].sort(byJoin).map(({ score: _score, rank: _rank, ...member }) => member.isCurrentUser ? member : publicMember(member)),
+    missions,
+    // Ranked order for everyone. Before the end, the caller's own row is complete and other rows are live fields only.
+    members: revealed ? withRanks : withRanks.map((member) => member.isCurrentUser ? member : liveMember(member)),
     isHost,
     serverTime: new Date(serverNow).toISOString(),
     solvedMissionIds,
@@ -258,7 +265,6 @@ competitionsRouter.get('/rooms/:code/leaderboard', (req, res) => {
   const state = roomState(req, req.params.code);
   if ('error' in state) return res.status(state.status).json({ error: state.error });
   if (!('members' in state)) return res.status(500).json({ error: 'Unable to load the leaderboard' });
-  if (!resultsRevealed(state.room, isSpectatingHost(access))) return res.status(403).json({ error: 'The leaderboard is available when the competition ends' });
   res.json({ leaderboard: state.members });
 });
 
@@ -334,8 +340,7 @@ competitionsRouter.get('/rooms/:code/hints', (req, res) => {
     CASE WHEN usage.hint_id IS NULL THEN 0 ELSE 1 END AS isUnlocked
     FROM hints hint LEFT JOIN competition_hint_usage usage ON usage.hint_id=hint.id AND usage.room_id=? AND usage.user_id=?
     WHERE hint.mission_id=? ORDER BY hint.hint_order`).all(access.room.id, access.user.id, missionId) as any[];
-  const revealed = resultsRevealed(access.room, isSpectatingHost(access));
-  res.json({ hints: revealed ? hints : hints.map(({ penalty: _penalty, ...hint }) => hint) });
+  res.json({ hints });
 });
 
 competitionsRouter.post('/rooms/:code/hints/:hintId', (req, res) => {
@@ -357,9 +362,7 @@ competitionsRouter.post('/rooms/:code/hints/:hintId', (req, res) => {
   const usage = db.prepare(`SELECT COUNT(*) AS count,COALESCE(SUM(hint.xp_penalty),0) AS penalty FROM competition_hint_usage usage
     JOIN hints hint ON hint.id=usage.hint_id WHERE usage.room_id=? AND usage.user_id=?`).get(access.room.id, access.user.id) as any;
   db.prepare('UPDATE competition_members SET hints_used=? WHERE room_id=? AND user_id=?').run(usage.count, access.room.id, access.user.id);
-  if (resultsRevealed(access.room, isSpectatingHost(access))) return res.json({ ...hint, totalHintsUsed: Number(usage.count), totalPenalty: Number(usage.penalty) });
-  const { penalty: _penalty, ...publicHint } = hint;
-  res.json({ ...publicHint, totalHintsUsed: Number(usage.count) });
+  res.json({ ...hint, totalHintsUsed: Number(usage.count), totalPenalty: Number(usage.penalty) });
 });
 
 competitionsRouter.post('/rooms/:code/flag', (req, res) => {
@@ -394,14 +397,10 @@ function submitRoomFlag(req: Request, res: import('express').Response) {
   const assigned = assignVariant(access.user.id, missionId, access.room.id);
   if (!assigned) return res.status(409).json(insufficientVariants([missionId]));
   const check = checkVariantFlag(missionId, assigned, submittedFlag);
-  // A flag of a variant the user was assigned themselves (practice or another room) is
-  // legitimately known to them: incorrect here, never a disqualification.
-  const heldByUser = check.result === 'other_variant' && check.matchedVariantId !== null && userHeldVariant(access.user.id, check.matchedVariantId);
-  const result = heldByUser ? 'incorrect' : check.result;
+  // PM rule: any flag of another variant of this mission is cheating, even one the user
+  // was assigned earlier (practice or another room) — they did not solve this room's file.
+  const result = check.result;
   const submissionId = logFlagSubmission({ userId: access.user.id, missionId, variantId: Number(assigned.id), roomId: access.room.id, submittedFlag, submittedHash: check.submittedHash, result, matchedVariantId: check.matchedVariantId });
-  if (heldByUser) {
-    logActivity(access.user.id, 'FLAG_OTHER_VARIANT_SUBMITTED', 'competition_room', access.room.id, { missionId, matchedVariantId: check.matchedVariantId, ownPriorVariant: true });
-  }
   if (result === 'other_variant') {
     const now = new Date().toISOString();
     db.prepare(`INSERT OR IGNORE INTO competition_disqualifications(room_id,user_id,mission_id,assigned_variant_id,submitted_variant_id,flag_submission_id,reason,created_at)
@@ -432,8 +431,7 @@ function submitRoomFlag(req: Request, res: import('express').Response) {
       Number(progress.solvedCount), hintsUsed, completed ? elapsedMs : null, Number(progress.score), access.room.id, access.user.id);
   finishRoomIfAllDone(access.room.id, solvedAt);
   const state = roomState(req, access.room.code) as any;
-  const scores = resultsRevealed(state.room, isSpectatingHost(access)) ? { score: Number(progress.score), awardedScore, penalty } : {};
-  res.json({ success: true, ...scores, elapsedMs: completed ? elapsedMs : null, completed, state });
+  res.json({ success: true, score: Number(progress.score), awardedScore, penalty, elapsedMs: completed ? elapsedMs : null, completed, state });
 }
 
 function requireRoomMissionForVariant(req: Request, res: import('express').Response) {
@@ -465,14 +463,23 @@ competitionsRouter.get('/rooms/:code/missions/:missionId/lab', (req, res) => {
   try {
     const context = requireRoomMissionForVariant(req, res);
     if (!context) return;
-    const variant = assignVariant(context.access.user.id, context.missionId, context.access.room.id);
-    if (variant?.pka_stored_filename) {
+    const userId = context.access.user.id;
+    // Only the member's own room variant: Drive link, stored .pka, else the mission lab
+    // unless other variants carry their own lab (then 404 instead of another variant's file).
+    const variant = assignVariant(userId, context.missionId, context.access.room.id);
+    const variantLab = resolveVariantLab(variant, context.missionId);
+    if (variantLab.kind === 'variant_missing') return res.status(404).json(VARIANT_LAB_MISSING);
+    if (variantLab.kind === 'drive') {
+      redirectToDriveLab(res, variantLab.url);
+    } else if (variantLab.kind === 'file' && variant?.pka_stored_filename) {
       if (!sendStoredFile(res, variant.pka_stored_filename, variant.pka_original_filename || 'lab.pka')) return res.status(410).json({ error: 'Stored lab file is missing' });
-      return;
+    } else {
+      const lab = getStoredLabForMission(context.missionId);
+      if (!lab) return res.status(404).json({ error: 'Uploaded lab file not found' });
+      if (!sendStoredLab(res, lab)) return res.status(410).json({ error: 'Stored lab file is missing' });
     }
-    const lab = getStoredLabForMission(context.missionId);
-    if (!lab) return res.status(404).json({ error: 'Uploaded lab file not found' });
-    if (!sendStoredLab(res, lab)) return res.status(410).json({ error: 'Stored lab file is missing' });
+    logActivity(userId, 'PACKET_TRACER_DOWNLOADED', 'mission', context.missionId, { roomId: Number(context.access.room.id), variantId: variant ? Number(variant.id) : null, source: variantLab.kind === 'none' ? 'mission' : variantLab.kind });
+    checkAndAwardAchievements(userId);
   } catch (err: any) {
     console.error('Competition lab download failed', err);
     if (!res.headersSent) res.status(500).json({ error: 'Lab download failed' });

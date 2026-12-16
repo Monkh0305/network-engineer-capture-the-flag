@@ -123,7 +123,7 @@ test('competition rooms require at least 2 active variants per mission',async()=
  assert.equal(listed.data.missions.find(mission=>mission.id===variantMission.id).activeVariantCount,2);
 });
 
-test('competition: own variant scores, legacy and own practice flags are incorrect, unknown variant disqualifies, admin can revoke',async()=>{
+test('competition: own variant scores, legacy flag is incorrect, any other variant flag (even own practice) disqualifies, admin can revoke',async()=>{
  resetRateLimits();
  const created=await request(HOST,'/api/competitions/rooms','POST',{missionIds:[variantMission.id],durationMinutes:10});
  assert.equal(created.status,201,created.text);const code=created.data.room.code;const roomId=created.data.room.id;
@@ -139,8 +139,6 @@ test('competition: own variant scores, legacy and own practice flags are incorre
  const flagRoute=`/api/competitions/rooms/${code}/flag`;
  const legacy=await request(A,flagRoute,'POST',{missionId:variantMission.id,flag:variantMission.target_flag});
  assert.equal(legacy.status,200);assert.equal(legacy.data.success,false);
- const ownPractice=await request(A,flagRoute,'POST',{missionId:variantMission.id,flag:variantFlag[practiceA]});
- assert.equal(ownPractice.status,200,ownPractice.text);assert.equal(ownPractice.data.success,false);
  const own=await request(A,flagRoute,'POST',{missionId:variantMission.id,flag:variantFlag[variantA.data.variant.id]});
  assert.equal(own.status,200);assert.equal(own.data.success,true);
  const cheat=await request(B,flagRoute,'POST',{missionId:variantMission.id,flag:variantFlag[otherForB]});
@@ -164,6 +162,12 @@ test('competition: own variant scores, legacy and own practice flags are incorre
  const afterRevoke=await request(B,flagRoute,'POST',{missionId:variantMission.id,flag:variantFlag[variantB.data.variant.id]});
  assert.equal(afterRevoke.status,200,afterRevoke.text);assert.equal(afterRevoke.data.success,true);
  assert.equal((await request(ADMIN,`/api/admin/variants/${variantA.data.variant.id}`,'DELETE')).status,409);
+ // PM rule: a flag from the user's own earlier (practice) variant is still cheating in a room.
+ const practiceD=await request(D,`/api/missions/${variantMission.id}`);assert.equal(practiceD.status,200,practiceD.text);
+ const roomD=await request(D,`/api/competitions/rooms/${code}/missions/${variantMission.id}/variant`);
+ assert.notEqual(roomD.data.variant.id,practiceD.data.variant.id);
+ const heldCheat=await request(D,flagRoute,'POST',{missionId:variantMission.id,flag:variantFlag[practiceD.data.variant.id]});
+ assert.equal(heldCheat.status,403,heldCheat.text);assert.equal(heldCheat.data.error,'COMPETITION_DISQUALIFIED');
 });
 
 test('revoking the last active member reopens an all_finished room only while time remains',async()=>{
@@ -216,4 +220,4 @@ test('production without FLAG_HASH_PEPPER refuses to create or verify variant fl
  }
 });
 
-after(async()=>{server.close();db.close();process.chdir(originalDirectory);await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
+after(async()=>{await new Promise(r=>server.close(r));db.close();process.chdir(originalDirectory);await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:100});});

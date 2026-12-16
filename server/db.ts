@@ -528,6 +528,17 @@ function migrateUserActivityStreakSchema() {
   `).run(new Date().toISOString());
 }
 
+// 018: optional Google Drive link to the variant's .pka (proposal 2.8.7). Admin-only;
+// learners are redirected to it by the lab routes for their own assigned variant.
+function migrateVariantDriveLinkSchema() {
+  const variantColumns = db.prepare('PRAGMA table_info(variants)').all() as unknown as TableColumn[];
+  if (!variantColumns.some((column) => column.name === 'pka_drive_url')) db.exec('ALTER TABLE variants ADD COLUMN pka_drive_url TEXT');
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('018_variant_drive_link', ?)
+  `).run(new Date().toISOString());
+}
+
 function migrateAuthenticationSchema() {
   const userColumns = db.prepare('PRAGMA table_info(users)').all() as unknown as TableColumn[];
   const hasColumn = (name: string) => userColumns.some((column) => column.name === name);
@@ -833,6 +844,7 @@ export function initDatabase() {
   migrateLearningModuleLabsSchema();
   migrateUserProfilesSchema();
   migrateUserActivityStreakSchema();
+  migrateVariantDriveLinkSchema();
 
   // Seed default missions if empty
   const missionCount = db.prepare('SELECT COUNT(*) as count FROM missions').get() as { count: number };

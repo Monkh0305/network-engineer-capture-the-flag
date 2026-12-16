@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import { db } from './db.ts';
 import { hashFlag, isValidFlagFormat, verifyFlagHash, type FlagSubmissionResult } from './flags.ts';
 
@@ -19,6 +20,7 @@ export interface VariantRow {
   pka_mime_type: string | null;
   pka_file_size: number | null;
   pka_uploaded_at: string | null;
+  pka_drive_url?: string | null;
 }
 
 export interface MissionVariantPublic {
@@ -29,6 +31,8 @@ export interface MissionVariantPublic {
   topology: unknown;
   checklists: unknown[];
   hasLabFile: boolean;
+  // True when other variants of the mission have their own lab but this one does not (lab routes answer 404).
+  labUnavailable: boolean;
 }
 
 export function parseJson<T>(value: unknown, fallback: T): T {
@@ -46,8 +50,53 @@ export function toPublicVariant(row: VariantRow | null | undefined): MissionVari
     scenarioText: row.scenario_text || '',
     topology: parseJson<unknown>(row.topology_json, null),
     checklists: Array.isArray(checklists) ? checklists : [],
-    hasLabFile: Boolean(row.pka_stored_filename),
+    // The Drive link itself stays server-side; the lab routes redirect to it.
+    hasLabFile: Boolean(row.pka_stored_filename || variantDriveUrl(row)),
+    labUnavailable: resolveVariantLab(row, Number(row.mission_id)).kind === 'variant_missing',
   };
+}
+
+// Google Drive link of a variant's .pka (migration 018). Strict: https, exact Google host,
+// no credentials/port/whitespace, <= 500 chars. Returns the normalized URL or null.
+export const MAX_DRIVE_URL_LENGTH = 500;
+const driveHosts = new Set(['drive.google.com', 'docs.google.com']);
+export function parseDriveUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (!raw || raw.length > MAX_DRIVE_URL_LENGTH || /[\s\p{Cc}]/u.test(raw)) return null;
+  let url: URL;
+  try { url = new URL(raw); } catch { return null; }
+  if (url.protocol !== 'https:' || !driveHosts.has(url.hostname) || url.username || url.password || url.port) return null;
+  const normalized = url.toString();
+  return normalized.length > MAX_DRIVE_URL_LENGTH ? null : normalized;
+}
+
+export function variantDriveUrl(row: Pick<VariantRow, 'pka_drive_url'> | null | undefined): string | null {
+  return row ? parseDriveUrl(row.pka_drive_url) : null;
+}
+
+// True when any variant of the mission carries its own lab (file or Drive link). Then a
+// variant without one must not fall back to the mission lab, which may belong to another variant.
+export function missionHasVariantLabs(missionId: number): boolean {
+  return Boolean(db.prepare(`SELECT id FROM variants WHERE mission_id=? AND is_active=1 AND ((pka_stored_filename IS NOT NULL AND pka_stored_filename<>'')
+    OR (pka_drive_url IS NOT NULL AND pka_drive_url<>'')) LIMIT 1`).get(missionId));
+}
+
+// Which lab the holder of this variant gets: Drive link, stored .pka, nothing of its own while
+// other variants have one ('variant_missing' -> 404), or 'none' (keep the mission lab behavior).
+export type VariantLab = { kind: 'drive'; url: string } | { kind: 'file' } | { kind: 'variant_missing' } | { kind: 'none' };
+export function resolveVariantLab(variant: VariantRow | null | undefined, missionId: number): VariantLab {
+  const url = variantDriveUrl(variant);
+  if (url) return { kind: 'drive', url };
+  if (variant?.pka_stored_filename) return { kind: 'file' };
+  return variant && missionHasVariantLabs(missionId) ? { kind: 'variant_missing' } : { kind: 'none' };
+}
+
+export const VARIANT_LAB_MISSING = { error: 'The lab for your challenge variant is not available yet', code: 'VARIANT_LAB_MISSING' } as const;
+
+export function redirectToDriveLab(res: Response, url: string): void {
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(302, url);
 }
 
 export function missionHasActiveVariants(missionId: number): boolean {

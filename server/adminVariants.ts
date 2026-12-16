@@ -4,7 +4,7 @@ import { getAuthenticatedUser } from './auth.ts';
 import { logActivity } from './activity.ts';
 import { deleteStoredLabFile, runUpload, sendStoredFile } from './adminPacketTracer.ts';
 import { FlagConfigError, hashFlag, isValidFlagFormat, normalizeFlag } from './flags.ts';
-import { parseJson } from './variants.ts';
+import { parseDriveUrl, parseJson } from './variants.ts';
 
 // Admin management of mission variants (migration 010). Flags are stored only as
 // hashFlag() digests; no response contains flag_hash or a raw flag.
@@ -15,7 +15,7 @@ const submissionResults = new Set(['correct', 'incorrect', 'other_variant']);
 const variantSelect = `v.id,v.mission_id AS missionId,m.title AS missionTitle,v.name,v.description,v.scenario_text AS scenarioText,
   v.topology_json AS topologyJson,v.checklists_json AS checklistsJson,v.is_active AS isActive,
   CASE WHEN v.flag_hash IS NOT NULL AND v.flag_hash<>'' THEN 1 ELSE 0 END AS hasFlag,
-  v.pka_original_filename AS pkaFilename,v.pka_file_size AS pkaFileSize,v.pka_uploaded_at AS pkaUploadedAt,
+  v.pka_original_filename AS pkaFilename,v.pka_file_size AS pkaFileSize,v.pka_uploaded_at AS pkaUploadedAt,v.pka_drive_url AS driveUrl,
   (SELECT COUNT(*) FROM variant_assignments a WHERE a.variant_id=v.id) AS assignmentCount,
   v.created_at AS createdAt,v.updated_at AS updatedAt`;
 
@@ -39,6 +39,8 @@ function variantById(id: number) {
 
 interface VariantInput {
   name: string; description: string; scenarioText: string; topologyJson: string; checklistsJson: string; isActive: boolean; flag: string | null;
+  // undefined = not sent (PUT keeps the stored link), null = no link.
+  driveUrl: string | null | undefined;
 }
 
 function parseVariantBody(body: any, requireFlag: boolean): { value?: VariantInput; error?: string } {
@@ -57,7 +59,14 @@ function parseVariantBody(body: any, requireFlag: boolean): { value?: VariantInp
   const rawFlag = body?.flag === undefined || body?.flag === null || body?.flag === '' ? null : String(body.flag);
   if (requireFlag && rawFlag === null) return { error: 'Flag is required' };
   if (rawFlag !== null && !isValidFlagFormat(rawFlag)) return { error: 'Flag must use the FLAG{...} format' };
-  return { value: { name, description, scenarioText, topologyJson: JSON.stringify(topology), checklistsJson: JSON.stringify(checklists), isActive: body?.isActive !== false, flag: rawFlag } };
+  let driveUrl: string | null | undefined;
+  if (body?.driveUrl === undefined) driveUrl = undefined;
+  else if (body.driveUrl === null || body.driveUrl === '') driveUrl = null;
+  else {
+    driveUrl = parseDriveUrl(body.driveUrl);
+    if (!driveUrl) return { error: 'Drive link must be an https://drive.google.com or https://docs.google.com URL' };
+  }
+  return { value: { name, description, scenarioText, topologyJson: JSON.stringify(topology), checklistsJson: JSON.stringify(checklists), isActive: body?.isActive !== false, flag: rawFlag, driveUrl } };
 }
 
 function conflictError(missionId: number, name: string, flagHash: string | null, excludeId: number | null, rawFlag: string | null = null): string | null {
@@ -199,10 +208,10 @@ adminVariantsRouter.post('/', (req, res) => {
     const conflict = conflictError(missionId, input.name, flagHash, null, input.flag);
     if (conflict) return res.status(409).json({ error: conflict });
     const now = new Date().toISOString();
-    const result = db.prepare(`INSERT INTO variants(mission_id,name,description,scenario_text,flag_hash,topology_json,checklists_json,is_active,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).run(missionId, input.name, input.description, input.scenarioText, flagHash, input.topologyJson, input.checklistsJson, input.isActive ? 1 : 0, now, now);
+    const result = db.prepare(`INSERT INTO variants(mission_id,name,description,scenario_text,flag_hash,topology_json,checklists_json,is_active,pka_drive_url,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(missionId, input.name, input.description, input.scenarioText, flagHash, input.topologyJson, input.checklistsJson, input.isActive ? 1 : 0, input.driveUrl ?? null, now, now);
     const id = Number(result.lastInsertRowid);
-    logActivity(getAuthenticatedUser(req).id, 'ADMIN_VARIANT_CREATED', 'variant', id, { missionId });
+    logActivity(getAuthenticatedUser(req).id, 'ADMIN_VARIANT_CREATED', 'variant', id, { missionId, hasDriveUrl: Boolean(input.driveUrl) });
     res.status(201).json({ variant: variantById(id) });
   } catch (error: any) {
     if (error instanceof FlagConfigError) { console.error('Variant flag refused:', error.message); return res.status(503).json({ error: 'Flag verification is not configured' }); }
@@ -227,7 +236,8 @@ adminVariantsRouter.put('/:id', (req, res) => {
     db.prepare(`UPDATE variants SET name=?,description=?,scenario_text=?,topology_json=?,checklists_json=?,is_active=?,updated_at=? WHERE id=?`)
       .run(input.name, input.description, input.scenarioText, input.topologyJson, input.checklistsJson, input.isActive ? 1 : 0, now, id);
     if (flagHash) db.prepare('UPDATE variants SET flag_hash=?,updated_at=? WHERE id=?').run(flagHash, now, id);
-    logActivity(getAuthenticatedUser(req).id, 'ADMIN_VARIANT_UPDATED', 'variant', id, { missionId: Number(existing.mission_id), flagChanged: Boolean(flagHash) });
+    if (input.driveUrl !== undefined) db.prepare('UPDATE variants SET pka_drive_url=?,updated_at=? WHERE id=?').run(input.driveUrl, now, id);
+    logActivity(getAuthenticatedUser(req).id, 'ADMIN_VARIANT_UPDATED', 'variant', id, { missionId: Number(existing.mission_id), flagChanged: Boolean(flagHash), driveUrlChanged: input.driveUrl !== undefined });
     res.json({ variant: variantById(id) });
   } catch (error: any) {
     if (error instanceof FlagConfigError) { console.error('Variant flag refused:', error.message); return res.status(503).json({ error: 'Flag verification is not configured' }); }

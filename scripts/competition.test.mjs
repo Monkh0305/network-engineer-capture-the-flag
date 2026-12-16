@@ -7,11 +7,14 @@ import express from 'express';
 import { missionScore, compareStandings } from '../server/competition-scoring.ts';
 
 // A fresh database in a temporary directory; never touch local/remote user data.
+// Optional: COMPETITION_TEST_DATABASE_URL=<empty throwaway PostgreSQL database> runs the same tests on PG
+// (run from the project root; the PG worker applies supabase/schema.sql).
 const originalDirectory = process.cwd();
 const directory = mkdtempSync(path.join(tmpdir(), 'network-ctf-tests-'));
-process.env.DATABASE_URL = '';
+const postgresUrl = process.env.COMPETITION_TEST_DATABASE_URL || '';
+process.env.DATABASE_URL = postgresUrl;
 process.env.SUPABASE_DATABASE_URL = '';
-process.chdir(directory);
+if (!postgresUrl) process.chdir(directory);
 const { db, initDatabase } = await import('../server/db.ts');
 initDatabase();
 const { requireAuth, createSession } = await import('../server/auth.ts');
@@ -38,12 +41,26 @@ async function request(user, route, method = 'GET', body) {
   });
   return { status: response.status, data: await response.json() };
 }
-function noScores(value) {
+// Live leaderboard: other members expose only these fields until the room ends.
+const liveFields = ['userId', 'username', 'joinedAt', 'isBot', 'avatar', 'isCurrentUser', 'rank', 'score', 'solvedCount', 'status'];
+function noSecretKeys(value) {
   if (!value || typeof value !== 'object') return;
   for (const [key, item] of Object.entries(value)) {
-    assert.doesNotMatch(key, /score|rank|penalty/i, `Leaked field: ${key}`);
-    noScores(item);
+    assert.doesNotMatch(key, /flag|variant|answer|hintText|hash/i, `Leaked field: ${key}`);
+    noSecretKeys(item);
   }
+}
+function liveView(state) {
+  noSecretKeys(state);
+  const text = JSON.stringify(state);
+  for (const flag of variantFlags.values()) assert.ok(!text.includes(flag), 'flag value leaked');
+  for (const member of state.members.filter(item => !item.isCurrentUser)) {
+    assert.deepEqual(Object.keys(member).filter(key => !liveFields.includes(key)), [], `extra fields for ${member.username}`);
+    assert.equal(typeof member.rank, 'number');
+    assert.equal(typeof member.score, 'number');
+    assert.equal(typeof member.solvedCount, 'number');
+  }
+  for (let index = 1; index < state.members.length; index++) assert.ok(state.members[index - 1].rank <= state.members[index].rank, 'members are ranked');
 }
 const missionIds = db.prepare("SELECT id FROM missions WHERE status='published' ORDER BY id LIMIT 3").all().map(row => row.id);
 // Rooms require >= 2 active variants per mission and never accept target_flag:
@@ -79,9 +96,13 @@ test('role filtering, hint/flag responses, reconnect, shared ranks and host auth
   const { code } = await room({ bots: true });
   const route = `/rooms/${code}`;
   const player = await request(1, route);
-  noScores(player.data);
+  liveView(player.data);
   assert.equal(player.data.isHost, false);
-  assert.equal((await request(1, `${route}/leaderboard`)).status, 403);
+  assert.equal(player.data.missions[0].scoreValue, 1000);
+  const playerBoard = await request(1, `${route}/leaderboard`);
+  assert.equal(playerBoard.status, 200);
+  liveView({ members: playerBoard.data.leaderboard });
+  assert.equal((await request(3, `${route}/leaderboard`)).status, 403);
   assert.equal((await request(1, `${route}/end`, 'POST', { isHost: true })).status, 403);
   assert.equal((await request(3, `${route}/end`, 'POST')).status, 403);
   const host = await request(0, `${route}/leaderboard`);
@@ -90,20 +111,37 @@ test('role filtering, hint/flag responses, reconnect, shared ranks and host auth
   assert.ok(host.data.leaderboard.some(member => member.isBot));
   assert.ok(host.data.leaderboard.every(member => member.score === 0 && member.rank === 1));
   const hints = await request(1, `${route}/hints?missionId=${missionIds[0]}`);
-  noScores(hints.data);
+  assert.equal(typeof hints.data.hints[0].penalty, 'number');
+  assert.ok(hints.data.hints.every(hint => hint.hintText === null));
   const hintId = hints.data.hints[0].id;
   const unlocked = await request(1, `${route}/hints/${hintId}`, 'POST');
   assert.equal(unlocked.status, 200);
-  noScores(unlocked.data);
+  assert.equal(typeof unlocked.data.totalPenalty, 'number');
+  // Another player never receives the hint text unlocked by player one.
+  assert.equal((await request(2, `${route}/hints?missionId=${missionIds[0]}`)).data.hints.find(hint => hint.id === hintId).hintText, null);
   const hostHints = await request(0, `${route}/hints?missionId=${missionIds[0]}`);
   assert.equal(typeof hostHints.data.hints[0].penalty, 'number');
   const flag = await roomFlag(1, route, missionIds[0]);
   const submission = await request(1, `${route}/flag`, 'POST', { missionId: missionIds[0], flag });
   assert.equal(submission.data.success, true);
-  noScores(submission.data);
+  assert.ok(submission.data.awardedScore > 1000);
+  assert.equal(submission.data.score, submission.data.awardedScore);
+  liveView(submission.data.state);
   assert.deepEqual(submission.data.state.solvedMissionIds, [missionIds[0]]);
-  noScores((await request(1, `${route}/join`, 'POST')).data);
-  noScores((await request(1, route)).data);
+  assert.equal((await request(1, `${route}/join`, 'POST')).status, 409);
+  liveView((await request(1, route)).data);
+  // Player two follows player one's live score, rank and progress, but nothing else.
+  const rival = await request(2, route);
+  liveView(rival.data);
+  const leader = rival.data.members[0];
+  assert.equal(leader.username, 'player-one-test');
+  assert.equal(leader.rank, 1);
+  assert.equal(leader.score, submission.data.score);
+  assert.equal(leader.solvedCount, 1);
+  assert.equal(leader.status, 'active');
+  const me = rival.data.members.find(member => member.isCurrentUser);
+  assert.equal(me.score, 0);
+  assert.ok(me.rank > 1);
   const hostSubmission = await request(0, `${route}/flag`, 'POST', { missionId: missionIds[0], flag });
   assert.equal(hostSubmission.status, 409);
   assert.ok(host.data.leaderboard.every(member => member.username !== 'host-test'));
@@ -155,7 +193,7 @@ test('human completion waits for bots; all finished reveals full final scores', 
       const flag = await roomFlag(user, route, missionId);
       const result = await request(user, `${route}/flag`, 'POST', { missionId, flag });
       assert.equal(result.data.success, true);
-      if (user !== 0) noScores(result.data);
+      assert.equal(typeof result.data.awardedScore, 'number');
     }
   }
   assert.equal((await request(0, route)).data.room.status, 'running');
@@ -234,7 +272,7 @@ test('multiple missions use room time, hints deduct once per mission, and unfini
       const flag = await roomFlag(1, route, missionId);
       const submitted = await request(1, `${route}/flag`, 'POST', { missionId, flag, elapsedMs: 0, score: 999999 });
       assert.equal(submitted.data.success, true);
-      noScores(submitted.data);
+      liveView(submitted.data.state);
       assert.equal((await request(1, `${route}/flag`, 'POST', { missionId, flag })).status, 409);
       if (hintId) assert.equal((await request(1, `${route}/hints/${hintId}`, 'POST')).status, 409);
     }
@@ -280,7 +318,7 @@ test('profiles persist personal edits without changing another account or scorin
   assert.equal((await fetch(base + '/profile')).status, 401);
 });
 
-test('host cannot compete, players see only public fields of others, legacy competing host cannot end or cancel', async () => {
+test('host cannot compete, players see only live leaderboard fields of others, legacy competing host cannot end or cancel', async () => {
   const { code, id } = await room({ bots: true });
   const route = `/rooms/${code}`;
   assert.equal((await request(0, `${route}/missions/${missionIds[0]}/variant`)).status, 409);
@@ -288,14 +326,22 @@ test('host cannot compete, players see only public fields of others, legacy comp
   assert.equal((await request(2, `${route}/flag`, 'POST', { missionId: missionIds[0], flag })).data.success, true);
   const view = (await request(1, route)).data;
   assert.equal(view.room.status, 'running');
-  const allowed = ['userId', 'username', 'joinedAt', 'isBot', 'avatar', 'isCurrentUser', 'status'];
+  liveView(view);
   const others = view.members.filter(member => !member.isCurrentUser);
   assert.equal(others.length, 2);
   for (const member of others) {
-    assert.deepEqual(Object.keys(member).filter(key => !allowed.includes(key)), []);
-    for (const key of ['correctCount', 'solvedCount', 'lastSolvedAt', 'hintsUsed', 'elapsedMs', 'finishedAt', 'botDifficulty']) assert.equal(key in member, false, key);
+    for (const key of ['correctCount', 'lastSolvedAt', 'hintsUsed', 'elapsedMs', 'finishedAt', 'botDifficulty', 'isDisqualified']) assert.equal(key in member, false, key);
   }
+  assert.equal(others.find(member => member.username === 'player-two-test').solvedCount, 1);
+  assert.equal(others.find(member => member.isBot).avatar !== undefined, true);
   assert.equal(typeof view.members.find(member => member.isCurrentUser).solvedCount, 'number');
+  // A disqualified rival is shown as 'disqualified' on the live board, ranked last.
+  db.prepare(`INSERT INTO competition_disqualifications(room_id,user_id,mission_id,reason,created_at)
+    SELECT ?,id,?,'other_variant_flag',? FROM users WHERE username=?`).run(id, missionIds[0], new Date().toISOString(), 'player-two-test');
+  const afterDq = (await request(1, route)).data;
+  liveView(afterDq);
+  assert.equal(afterDq.members.at(-1).username, 'player-two-test');
+  assert.equal(afterDq.members.at(-1).status, 'disqualified');
   assert.equal((await request(0, route)).data.members.find(member => member.username === 'player-two-test').solvedCount, 1);
   // Rooms created before the host stopped being a member still have a host member row.
   db.prepare('INSERT INTO competition_members(room_id,user_id,joined_at) SELECT ?,id,? FROM users WHERE username=?').run(id, new Date().toISOString(), 'host-test');
@@ -324,6 +370,6 @@ test('profile history contains finished player rooms only with the same final st
 after(async () => {
   await new Promise(resolve => server.close(resolve));
   db.close();
-  process.chdir(originalDirectory);
+  if (!postgresUrl) process.chdir(originalDirectory);
   rmSync(directory, { recursive: true, force: true });
 });

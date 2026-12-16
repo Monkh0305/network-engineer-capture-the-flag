@@ -7,6 +7,33 @@ export const achievementConditionTypes = new Set([
   'no_hint_completion', 'perfect_score_count', 'packet_tracer_download_count', 'xp_total',
 ]);
 
+// Shared by practice, competition and lesson lab downloads (moved from server/api.ts).
+export function checkAndAwardAchievements(userId: number) {
+  try {
+    const achievements = db.prepare('SELECT id,condition_type,condition_value FROM achievements WHERE is_active=1').all() as unknown as Array<{ id: number; condition_type: string; condition_value: number }>;
+    const count = (sql: string, ...params: Array<string | number>) => (db.prepare(sql).get(...params) as { count: number }).count;
+    for (const item of achievements) {
+      let current = 0;
+      if (item.condition_type === 'mission_count') current = count("SELECT COUNT(*) AS count FROM user_progress WHERE user_id=? AND status='completed'", userId);
+      else if (item.condition_type === 'category_routing') current = count("SELECT COUNT(*) AS count FROM user_progress p JOIN missions m ON m.id=p.mission_id WHERE p.user_id=? AND p.status='completed' AND m.category='Routing'", userId);
+      else if (item.condition_type === 'category_vlan') current = count("SELECT COUNT(*) AS count FROM user_progress p JOIN missions m ON m.id=p.mission_id WHERE p.user_id=? AND p.status='completed' AND m.category='VLAN'", userId);
+      else if (item.condition_type === 'category_ip_addressing') current = count("SELECT COUNT(*) AS count FROM user_progress p JOIN missions m ON m.id=p.mission_id WHERE p.user_id=? AND p.status='completed' AND m.category='IP Addressing'", userId);
+      else if (item.condition_type === 'no_hint_completion') current = count(`SELECT COUNT(*) AS count FROM user_progress p WHERE p.user_id=? AND p.status='completed' AND NOT EXISTS (
+        SELECT 1 FROM user_hints uh JOIN hints h ON h.id=uh.hint_id WHERE uh.user_id=p.user_id AND h.mission_id=p.mission_id)`, userId);
+      else if (item.condition_type === 'perfect_score_count') current = count("SELECT COUNT(*) AS count FROM user_progress WHERE user_id=? AND status='completed' AND score>=100", userId);
+      // Distinct labs (mission or lesson module), not clicks: re-downloading the same lab must not farm the badge.
+      else if (item.condition_type === 'packet_tracer_download_count') current = count("SELECT COUNT(*) AS count FROM (SELECT DISTINCT entity_type,entity_id FROM activity_logs WHERE user_id=? AND event_type='PACKET_TRACER_DOWNLOADED' AND entity_id IS NOT NULL) labs", userId);
+      else if (item.condition_type === 'xp_total') current = (db.prepare('SELECT xp AS count FROM users WHERE id=?').get(userId) as { count: number } | undefined)?.count || 0;
+      if (current >= item.condition_value) {
+        db.prepare('INSERT OR IGNORE INTO user_achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)')
+          .run(userId, item.id, new Date().toISOString());
+      }
+    }
+  } catch (e) {
+    console.error('Error awarding achievements:', e);
+  }
+}
+
 function slugify(value: string): string {
   return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'achievement';
 }

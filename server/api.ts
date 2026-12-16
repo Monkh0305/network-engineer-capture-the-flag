@@ -16,13 +16,13 @@ import { adminUsersRouter } from './adminUsers.ts';
 import { adminMissionsRouter } from './adminMissions.ts';
 import { adminPacketTracerRouter, getStoredLabForMission, sendStoredFile, sendStoredLab } from './adminPacketTracer.ts';
 import { adminVariantsRouter } from './adminVariants.ts';
-import { assignVariant, checkVariantFlag, getAssignedVariant, logFlagSubmission, missionHasActiveVariants, toPublicVariant } from './variants.ts';
+import { assignVariant, checkVariantFlag, getAssignedVariant, logFlagSubmission, missionHasActiveVariants, redirectToDriveLab, resolveVariantLab, toPublicVariant, VARIANT_LAB_MISSING } from './variants.ts';
 import { FlagConfigError, normalizeFlag } from './flags.ts';
 import { MODULE_ID_PATTERN } from './moduleAssessments.ts';
 import type { ActivityEventType } from './activity.ts';
 import { allowFlagSubmission, allowRateLimited } from './rate-limit.ts';
 import { adminLearningPathsRouter } from './adminLearningPaths.ts';
-import { adminAchievementsRouter } from './adminAchievements.ts';
+import { adminAchievementsRouter, checkAndAwardAchievements } from './adminAchievements.ts';
 import { adminAssessmentsRouter } from './adminAssessments.ts';
 import { adminAnalyticsRouter } from './adminAnalytics.ts';
 import { adminReportsRouter } from './adminReports.ts';
@@ -1126,31 +1126,6 @@ apiRouter.post('/api/missions/:id/complete', (req, res) => {
   }
 });
 
-function checkAndAwardAchievements(userId: number) {
-  try {
-    const achievements = db.prepare('SELECT id,condition_type,condition_value FROM achievements WHERE is_active=1').all() as unknown as Array<{ id: number; condition_type: string; condition_value: number }>;
-    const count = (sql: string, ...params: Array<string | number>) => (db.prepare(sql).get(...params) as { count: number }).count;
-    for (const item of achievements) {
-      let current = 0;
-      if (item.condition_type === 'mission_count') current = count("SELECT COUNT(*) AS count FROM user_progress WHERE user_id=? AND status='completed'", userId);
-      else if (item.condition_type === 'category_routing') current = count("SELECT COUNT(*) AS count FROM user_progress p JOIN missions m ON m.id=p.mission_id WHERE p.user_id=? AND p.status='completed' AND m.category='Routing'", userId);
-      else if (item.condition_type === 'category_vlan') current = count("SELECT COUNT(*) AS count FROM user_progress p JOIN missions m ON m.id=p.mission_id WHERE p.user_id=? AND p.status='completed' AND m.category='VLAN'", userId);
-      else if (item.condition_type === 'category_ip_addressing') current = count("SELECT COUNT(*) AS count FROM user_progress p JOIN missions m ON m.id=p.mission_id WHERE p.user_id=? AND p.status='completed' AND m.category='IP Addressing'", userId);
-      else if (item.condition_type === 'no_hint_completion') current = count(`SELECT COUNT(*) AS count FROM user_progress p WHERE p.user_id=? AND p.status='completed' AND NOT EXISTS (
-        SELECT 1 FROM user_hints uh JOIN hints h ON h.id=uh.hint_id WHERE uh.user_id=p.user_id AND h.mission_id=p.mission_id)`, userId);
-      else if (item.condition_type === 'perfect_score_count') current = count("SELECT COUNT(*) AS count FROM user_progress WHERE user_id=? AND status='completed' AND score>=100", userId);
-      else if (item.condition_type === 'packet_tracer_download_count') current = count("SELECT COUNT(*) AS count FROM activity_logs WHERE user_id=? AND event_type='PACKET_TRACER_DOWNLOADED'", userId);
-      else if (item.condition_type === 'xp_total') current = (db.prepare('SELECT xp AS count FROM users WHERE id=?').get(userId) as { count: number } | undefined)?.count || 0;
-      if (current >= item.condition_value) {
-        db.prepare('INSERT OR IGNORE INTO user_achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)')
-          .run(userId, item.id, new Date().toISOString());
-      }
-    }
-  } catch (e) {
-    console.error('Error awarding achievements:', e);
-  }
-}
-
 // ---------------- PROGRESS & DASHBOARD ----------------
 apiRouter.get('/api/progress', (req, res) => {
   try {
@@ -1455,19 +1430,19 @@ function sendLegacyLab(res: import('express').Response, filename: string) {
   res.send(labContent);
 }
 
-// A user's assigned variant may ship its own .pka; otherwise keep the mission lab behavior.
-function sendVariantLabIfAny(res: import('express').Response, userId: number, missionId: number): 'sent' | 'missing' | 'none' {
-  const variant = getAssignedVariant(userId, missionId, null)
-    ?? (missionHasActiveVariants(missionId) ? assignVariant(userId, missionId, null) : null);
-  if (!variant?.pka_stored_filename) return 'none';
-  return sendStoredFile(res, variant.pka_stored_filename, variant.pka_original_filename || 'lab.pka') ? 'sent' : 'missing';
-}
-
+// A user's assigned variant may ship its own lab (Drive link first, then a stored .pka);
+// otherwise keep the mission lab behavior unless other variants carry their own lab.
 function sendMissionLab(req: Request, res: import('express').Response, mission: { id: number; packet_tracer_file: string }) {
   const userId = getCurrentUserId(req);
-  const variantLab = sendVariantLabIfAny(res, userId, mission.id);
-  if (variantLab === 'missing') return res.status(410).json({ error: 'Stored lab file is missing' });
-  if (variantLab === 'none') {
+  const variant = getAssignedVariant(userId, mission.id, null)
+    ?? (missionHasActiveVariants(mission.id) ? assignVariant(userId, mission.id, null) : null);
+  const variantLab = resolveVariantLab(variant, mission.id);
+  if (variantLab.kind === 'variant_missing') return res.status(404).json(VARIANT_LAB_MISSING);
+  if (variantLab.kind === 'drive') {
+    redirectToDriveLab(res, variantLab.url);
+  } else if (variantLab.kind === 'file' && variant?.pka_stored_filename) {
+    if (!sendStoredFile(res, variant.pka_stored_filename, variant.pka_original_filename || 'lab.pka')) return res.status(410).json({ error: 'Stored lab file is missing' });
+  } else {
     if (!String(mission.packet_tracer_file || '').trim()) return res.status(404).json({ error: 'Published lab not found' });
     const lab = getStoredLabForMission(mission.id);
     if (lab) {
@@ -1476,7 +1451,8 @@ function sendMissionLab(req: Request, res: import('express').Response, mission: 
       sendLegacyLab(res, mission.packet_tracer_file);
     }
   }
-  logActivity(userId, 'PACKET_TRACER_DOWNLOADED', 'mission', mission.id, { filename: mission.packet_tracer_file });
+  const source = variantLab.kind === 'none' ? 'mission' : variantLab.kind;
+  logActivity(userId, 'PACKET_TRACER_DOWNLOADED', 'mission', mission.id, { filename: mission.packet_tracer_file, variantId: variant ? Number(variant.id) : null, source });
   checkAndAwardAchievements(userId);
 }
 

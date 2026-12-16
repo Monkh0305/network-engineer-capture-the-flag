@@ -631,3 +631,9 @@ ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
 -- (server/streak.ts). New users are inserted with streak 0 by the app; existing
 -- users keep their streak and stale streaks reset lazily on next activity.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_date TEXT;
+
+-- 018_variant_drive_link ----------------------------------------------------
+-- Optional Google Drive link (https://drive.google.com or docs.google.com) to the
+-- variant's .pka (server/adminVariants.ts). Admin-only; learners are redirected to
+-- the link of their own assigned variant by the lab routes.
+ALTER TABLE variants ADD COLUMN IF NOT EXISTS pka_drive_url TEXT;

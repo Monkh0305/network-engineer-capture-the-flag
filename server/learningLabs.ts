@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from './db.ts';
 import { requireAdmin, getAuthenticatedUser } from './auth.ts';
 import { logActivity } from './activity.ts';
+import { checkAndAwardAchievements } from './adminAchievements.ts';
 
 export const learningLabsRouter=Router();
 const isServerlessRuntime=Boolean(process.env.LAMBDA_TASK_ROOT||process.env.NETLIFY);
@@ -38,7 +39,9 @@ learningLabsRouter.get('/:moduleId/download',(req,res)=>{
   const row=db.prepare('SELECT * FROM learning_module_labs WHERE module_id=?').get(id) as LabRow|undefined;
   const file=row&&resolveFile(row.stored_filename);
   if(!row||!file||!fs.existsSync(file))return res.status(404).json({error:'No Packet Tracer file is attached to this module'});
-  logActivity(getAuthenticatedUser(req).id,'PACKET_TRACER_DOWNLOADED','learning_module',Number(id),{filename:row.original_filename});
+  const userId=getAuthenticatedUser(req).id;
+  logActivity(userId,'PACKET_TRACER_DOWNLOADED','learning_module',Number(id),{filename:row.original_filename});
+  checkAndAwardAchievements(userId);
   res.download(file,row.original_filename);
  }catch(err){console.error('Learning lab download failed',err);if(!res.headersSent)res.status(500).json({error:'Unable to download the lesson file'});}
 });

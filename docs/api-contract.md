@@ -105,8 +105,11 @@
 `CompetitionRoomState` = `{ room: { id, code, missionId, missionTitle, …, status: 'waiting'|'lobby'|'countdown'|'running'|'finished'|'cancelled', durationSeconds, startedAt, remainingSeconds, roomName, maxParticipants }, missions[], members[] (รวม bot ที่ `userId` ติดลบ), isHost, serverTime, solvedMissionIds }`
 
 กติกาการแข่งขัน:
-- **host ไม่ใช่ผู้แข่งขัน:** สร้างห้องแล้ว `members` ว่าง, host ไม่นับในความจุ `maxParticipants`, host ที่ไม่มีแถวสมาชิกเรียก variant / lab / flag / hint / answer / finish ได้ 409 `The host is not a participant in this competition` (ไม่มีทางเข้าร่วมแข่งเอง). ห้องเก่าที่ host มีแถวสมาชิกอยู่แล้ว (ก่อนการเปลี่ยนนี้) ถือว่า host เป็นผู้เล่น: ไม่เห็นผลสด และเรียก `/end` ได้ 403
-- **ซ่อนคะแนน/อันดับ/ความคืบหน้าระหว่างแข่ง:** จนกว่าห้องจะ `finished`/`cancelled` ผู้เล่นจะไม่ได้รับ `missions[].scoreValue`, `score`/`rank` (รวมแถวของตัวเอง), `hints[].penalty`, `totalPenalty`, และ `score/awardedScore/penalty` ใน response ของ flag; แถวของผู้เล่นอื่น/bot มีเฉพาะ `{ userId, username, joinedAt, isBot, avatar, isCurrentUser, status: 'active'\|'finished' }` (ไม่มี solvedCount, correctCount, lastSolvedAt, hintsUsed, elapsedMs, finishedAt, botDifficulty, isDisqualified; ผู้ถูกตัดสิทธิ์แสดงเป็น `finished`); แถวของตัวเองยังมีความคืบหน้าของตัวเอง; ระหว่างซ่อน `members` เรียงตามเวลาเข้าห้อง. เฉพาะ host ที่ไม่ได้แข่ง (ไม่มีแถวสมาชิก) เห็นทุกฟิลด์สด
+- **host ไม่ใช่ผู้แข่งขัน:** สร้างห้องแล้ว `members` ว่าง, host ไม่นับในความจุ `maxParticipants`, host ที่ไม่มีแถวสมาชิกเรียก variant / lab / flag / hint / answer / finish ได้ 409 `The host is not a participant in this competition` (ไม่มีทางเข้าร่วมแข่งเอง). ห้องเก่าที่ host มีแถวสมาชิกอยู่แล้ว (ก่อนการเปลี่ยนนี้) ถือว่า host เป็นผู้เล่น: เห็นอันดับสดแบบผู้เล่น (ไม่เห็นฟิลด์ละเอียดของคนอื่นจนจบ) และเรียก `/end` ได้ 403
+- **(planned) อันดับสดระหว่างแข่ง (proposal 2.3.1.7 / 2.4.4):** ทุกสถานะห้อง ทั้งผู้เล่นและ host เห็น `score`/`rank` และ `members` เรียงตามอันดับ (ไม่ใช่ตามเวลาเข้าห้อง); `missions[].scoreValue`, `hints[].penalty`, `totalPenalty` และ `score/awardedScore/penalty` ใน response ของ flag ส่งให้ผู้เล่นด้วย
+  - ก่อนห้อง `finished`/`cancelled` แถวของผู้เล่นอื่น/bot (`CompetitionLiveMember`) มีเฉพาะ `{ userId, username, joinedAt, isBot, avatar, isCurrentUser, rank, score, solvedCount, status: 'active'\|'finished'\|'disqualified' }` (ไม่มี correctCount, lastSolvedAt, hintsUsed, elapsedMs, finishedAt, botDifficulty, isDisqualified); `avatar` = ชื่อไอคอนของ bot, ผู้เล่นจริง = `null` (ไม่ส่งรูปโปรไฟล์ใน state เพื่อไม่ให้ payload ใหญ่)
+  - แถวของตัวเองและมุมมองของ host ที่ไม่ได้แข่ง มีทุกฟิลด์ (`CompetitionMember`); ห้องที่จบแล้วทุกคนเห็นทุกฟิลด์ (เหมือนเดิม)
+  - ไม่มี response ใดของห้องที่ส่ง flag, variant id/ชื่อ ของคนอื่น, คำตอบที่ส่ง หรือข้อความ hint ของคนอื่น
 - `solvedMissionIds: number[]` = ภารกิจที่ผู้เรียกแก้แล้วในห้องนี้
 - **คะแนน:** ภารกิจละ `scoreValue` = 1000 + โบนัสเวลา `floor(500 × เวลาห้องที่เหลือ/เวลาห้องทั้งหมด)` − penalty ของ hint ของภารกิจนั้น (หักครั้งเดียวต่อภารกิจ, ไม่ต่ำกว่า 0); hint ของภารกิจที่ยังไม่แก้ไม่หักคะแนน; `/answer` และ `/finish` ไม่เปลี่ยนคะแนน; timeout เก็บคะแนนที่ได้ไว้
 - **อันดับ:** เรียง score → solvedCount → lastSolvedAt เร็วกว่า; ค่าเท่ากันได้อันดับร่วมกัน; ผู้ถูกตัดสิทธิ์อยู่ท้าย
@@ -125,10 +128,10 @@
 | DELETE | `/api/competitions/rooms/:code/bots/:botId` | – | host เท่านั้น, ทำได้ใน lobby |
 | POST | `/api/competitions/rooms/:code/cancel` | – | host → ยกเลิกห้อง; คนอื่น → ออกจากห้อง; `{ success: true }`; ห้องที่ `finished`/`cancelled` แล้วไม่เปลี่ยนอะไร; host ที่มีแถวสมาชิก (ห้องเก่า) → 403 เหมือน `/end` |
 | POST | `/api/competitions/rooms/:code/end` | – | host ที่ไม่ได้แข่งเท่านั้น (host ที่มีแถวสมาชิกในห้องเก่า → 403), ทำได้ตอน countdown หรือ running → `status: 'finished'`, `endReason: 'host_ended'` (เดิม `cancelled`/`host_cancelled`); เรียกซ้ำเมื่อจบแล้วได้ 200 พร้อม state เดิม (ผลไม่เปลี่ยน); 409 ใน lobby |
-| GET | `/api/competitions/rooms/:code/leaderboard` | – | `{ leaderboard: CompetitionMember[] }` พร้อม score/rank; host ที่ไม่ได้แข่งได้ทุกเวลา, ผู้เล่นได้เมื่อห้อง `finished`/`cancelled` เท่านั้น (นอกนั้น 403) |
-| GET | `/api/competitions/rooms/:code/hints?missionId=` | – | `{ hints: [{ id, hintOrder, penalty, hintText \| null, isUnlocked }] }`; ไม่มี `penalty` สำหรับผู้เล่นระหว่างแข่ง |
-| POST | `/api/competitions/rooms/:code/hints/:hintId` | – | ต้องเป็น running; `{ id, hintOrder, hintText, penalty, totalHintsUsed, totalPenalty }`; ผู้เล่นไม่ได้ `penalty`/`totalPenalty`; 409 ถ้าภารกิจของ hint แก้ไปแล้ว |
-| POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ต้องเป็น running; ถูก: `{ success: true, score, awardedScore, penalty, elapsedMs, completed, state }` (`score/awardedScore/penalty` เฉพาะ host หรือเมื่อห้องจบ); ผิด: `{ success: false, message }` (status 200); 409 เมื่อแก้ไปแล้ว; ตรวจกับ variant ของห้องเท่านั้น ดู 10A.2 |
+| GET | `/api/competitions/rooms/:code/leaderboard` | – | `{ leaderboard: (CompetitionMember \| CompetitionLiveMember)[] }` เรียงตามอันดับ = `members` ของ `CompetitionRoomState`; (planned) สมาชิกทุกคนเรียกได้ทุกสถานะ (เลิก 403 ระหว่างแข่ง); 403 ไม่ใช่สมาชิก, 404 |
+| GET | `/api/competitions/rooms/:code/hints?missionId=` | – | `{ hints: [{ id, hintOrder, penalty, hintText \| null, isUnlocked }] }`; (planned) ผู้เล่นได้ `penalty` ด้วย; `hintText` เฉพาะ hint ที่ผู้เรียกเปิดเอง |
+| POST | `/api/competitions/rooms/:code/hints/:hintId` | – | ต้องเป็น running; `{ id, hintOrder, hintText, penalty, totalHintsUsed, totalPenalty }` ((planned) ส่งให้ผู้เล่นครบทุกฟิลด์); 409 ถ้าภารกิจของ hint แก้ไปแล้ว |
+| POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ต้องเป็น running; ถูก: `{ success: true, score, awardedScore, penalty, elapsedMs, completed, state }` ((planned) ส่ง `score/awardedScore/penalty` ทุกครั้ง); ผิด: `{ success: false, message }` (status 200); 409 เมื่อแก้ไปแล้ว; ตรวจกับ variant ของห้องเท่านั้น ดู 10A.2 |
 | GET | `/api/competitions/rooms/:code/questions` | – | `{ questions: [{ id, question, orderIndex, submittedAnswer, isCorrect, inputType: 'ip'\|'text', answerMask }] }` ⚠ `answerMask` เผยรูปร่างของคำตอบ |
 | POST | `/api/competitions/rooms/:code/answer` | `{ questionId, answer }` | `{ isCorrect }` (เทียบกับข้อความของตัวเลือกที่ถูก); ไม่เปลี่ยนคะแนน |
 | POST | `/api/competitions/rooms/:code/finish` | – | ต้องตอบถูกครบทุกข้อ → `CompetitionRoomState`; ไม่เปลี่ยนคะแนน |
@@ -216,6 +219,8 @@
 
 `conditionType` ∈ `mission_count, category_routing, category_vlan, category_ip_addressing, no_hint_completion, perfect_score_count, packet_tracer_download_count, xp_total`
 
+`packet_tracer_download_count` = จำนวน **แล็บไม่ซ้ำ** ที่ผู้ใช้ดาวน์โหลด (distinct `(entity_type, entity_id)` ของ event `PACKET_TRACER_DOWNLOADED`: `mission`+missionId หรือ `learning_module`+moduleId; ดาวน์โหลดแล็บเดิมซ้ำ/โหมดฝึกกับห้องแข่งของภารกิจเดียวกันนับเป็น 1; log ทุกครั้งยังคงอยู่สำหรับ audit); (planned) ตรวจ/มอบ achievement ทุกครั้งที่ดาวน์โหลดแล็บสำเร็จ: โหมดฝึก, ห้องแข่งขัน (รวม 302 ไป Drive) และแล็บบทเรียน `/api/learning/labs/:moduleId/download`; ตัวอย่าง seed: `packet_tracer_pro` (3 แล็บไม่ซ้ำ)
+
 ### 9.7 Assessments (`server/adminAssessments.ts` → `/api/admin/assessments`)
 | Method | Path | Input |
 |---|---|---|
@@ -258,7 +263,7 @@
 > flag ที่รูปแบบไม่ใช่ `FLAG{...}` จะไม่ถูกบันทึกใน `flags` (แต่ยังนับ rate limit)
 > rate limit การส่ง flag: 10 ครั้ง/นาที ต่อผู้ใช้ต่อ scope (ฝึก: ต่อภารกิจ, แข่ง: ต่อห้อง) ⚠ เป็น in-memory แยกตาม instance บน Netlify จึงกันได้ไม่เต็มที่
 
-`MissionVariantPublic` = `{ id, name, description, scenarioText, topology: object|null, checklists: string[], hasLabFile: boolean }` (ไม่มี `flag_hash`)
+`MissionVariantPublic` = `{ id, name, description, scenarioText, topology: object|null, checklists: string[], hasLabFile: boolean }` (ไม่มี `flag_hash`); (planned) `hasLabFile` = มีไฟล์ **หรือ** มี `driveUrl` (ไม่ส่ง URL ใน object นี้ client ใช้ลิงก์ lab route เดิมซึ่งจะ redirect); (planned) เพิ่ม `labUnavailable: boolean` = true เมื่อ variant อื่นของภารกิจมีแล็บของตัวเองแต่ variant นี้ไม่มี (lab route จะตอบ 404 `VARIANT_LAB_MISSING`) client ต้องซ่อนปุ่มดาวน์โหลดและแสดงข้อความ TH/EN แทน แม้ภารกิจจะมี `packetTracerFile`
 
 ### 10A.1 โหมดฝึก (`server/api.ts`, user)
 | Method | Path | Input | Response / กติกา |
@@ -266,28 +271,28 @@
 | GET | `/api/missions` | – | เหมือนเดิม แต่ **ไม่ส่ง `target_flag` อีกต่อไป** (แม้ `completed`) |
 | GET | `/api/missions/:id` | – | `{ mission, tasks, hints, variant: MissionVariantPublic \| null }`; ถ้าภารกิจมี variant ที่ active จะสุ่ม variant ให้ผู้ใช้ครั้งแรก (คงที่ตลอด, request พร้อมกันได้ตัวเดียวกัน); `mission` **ไม่มี `target_flag`** |
 | POST | `/api/missions/:id/complete` | `{ submittedFlag }` | สำเร็จ: `{ success: true, message, xpEarned, coinsEarned, penalty, user, nextMissionId }` (**ไม่มี `flag`**); ถ้ามี variant: ตรวจกับ hash ของ variant ที่ได้รับ, flag ของ variant อื่นในภารกิจเดียวกัน = `other_variant` (ถือว่าผิดในโหมดฝึก); ถ้าไม่มี variant: ตรวจกับ `target_flag` เดิม; 400 flag ผิด `{ success:false, error }`; 403 ตอบคำถามไม่ครบ; 404; 429 ส่งถี่เกิน |
-| GET | `/api/download/lab/mission/:missionId` | – | ถ้าผู้ใช้ได้ variant ที่มีไฟล์ `.pka` → ส่งไฟล์ของ variant (สุ่ม variant ให้ถ้ายังไม่มี); ไม่เช่นนั้นทำงานเหมือนเดิม |
+| GET | `/api/download/lab/mission/:missionId` | – | (planned) ลำดับ: variant ที่ได้รับ (โหมดฝึก, สุ่มให้ถ้ายังไม่มี) มี `driveUrl` → **302** `Location: <driveUrl>` + `Cache-Control: no-store`; มีไฟล์ `.pka` → ส่งไฟล์ของ variant; ถ้ามี variant อื่นของภารกิจนี้ที่มีแล็บของตัวเอง (ลิงก์หรือไฟล์) แต่ variant ที่ได้ไม่มี → **404 `{ error, code: 'VARIANT_LAB_MISSING' }`** (ไม่ส่งแล็บของภารกิจแทน เพราะอาจเป็นของ variant อื่น); ไม่เช่นนั้นทำงานเหมือนเดิม; ทุกการดาวน์โหลดที่สำเร็จ (รวม 302) log `PACKET_TRACER_DOWNLOADED` (meta `{ filename, variantId, source: 'drive'\|'file'\|'mission' }`, ไม่เก็บ URL) แล้วตรวจ achievement |
 | GET | `/api/download/lab/:filename` | – | เหมือนข้างบน (ค้นภารกิจจาก `packet_tracer_file`) |
 
 ### 10A.2 ห้องแข่งขัน (`server/competitions.ts`, user + สมาชิกห้อง)
 | Method | Path | Input | Response / กติกา |
 |---|---|---|---|
 | GET | `/api/competitions/rooms/:code/missions/:missionId/variant` | – | `{ variant: MissionVariantPublic \| null }`; ห้องต้อง `running`; สุ่ม variant ต่อ (ผู้ใช้, ภารกิจ, ห้อง) ครั้งแรก โดย **เลี่ยง variant ที่ผู้ใช้เคยได้ (โหมดฝึกหรือห้องอื่น)** ถ้ายังมีตัวอื่นที่ active; 403 ไม่ใช่สมาชิก/ถูกตัดสิทธิ์, 404 ไม่มีภารกิจในห้อง, 409 ห้องไม่ได้ running |
-| GET | `/api/competitions/rooms/:code/missions/:missionId/lab` | – | ไฟล์ `.pka` ของ variant ที่ได้รับ หรือไฟล์ที่ admin อัปโหลดให้ภารกิจ; 404 ไม่มีไฟล์ (client **ห้าม** fallback ไป `/api/download/lab/mission/:id` เพราะจะได้ไฟล์ของ variant โหมดฝึก ไม่ใช่ของห้อง), 409, 410 |
-| POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ตรวจกับ variant ของห้องเท่านั้น: flag ของ variant ตัวเอง → ให้คะแนนตามเดิม; flag ของ variant ที่ **ผู้ใช้เคยได้เอง** (โหมดฝึก/ห้องอื่น) → ถือว่าผิด `{ success:false, message }` (ไม่ตัดสิทธิ์); flag ของ variant ที่ **ผู้ใช้ไม่เคยได้** → บันทึก `competition_disqualifications`, สมาชิกได้ `status: 'disqualified'` และตอบ **403 `{ error: 'COMPETITION_DISQUALIFIED', disqualified: true }`**; อย่างอื่น → `{ success:false, message }` (200); **ห้องแข่งไม่รับ `target_flag` เลย**; 503 ไม่ได้ตั้ง pepper; สมาชิกที่ถูกตัดสิทธิ์ส่งต่อไม่ได้ (403 `COMPETITION_DISQUALIFIED`); 429 ส่งถี่เกิน |
+| GET | `/api/competitions/rooms/:code/missions/:missionId/lab` | – | (planned) variant ของห้องมี `driveUrl` → **302** ไป Drive (`Cache-Control: no-store`); มีไฟล์ → ไฟล์ `.pka` ของ variant; ไม่เช่นนั้นไฟล์ที่ admin อัปโหลดให้ภารกิจ **เฉพาะเมื่อไม่มี variant ใดของภารกิจมีแล็บของตัวเอง** (ไม่งั้น 404 `{ error, code: 'VARIANT_LAB_MISSING' }`); ได้แต่ลิงก์ของ variant ตัวเองในห้องนี้เท่านั้น; (planned) log `PACKET_TRACER_DOWNLOADED` (meta `{ roomId, variantId, source }`) + ตรวจ achievement; 404 ไม่มีไฟล์ (client **ห้าม** fallback ไป `/api/download/lab/mission/:id` เพราะจะได้ไฟล์ของ variant โหมดฝึก ไม่ใช่ของห้อง), 409, 410 |
+| POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ตรวจกับ variant ของห้องเท่านั้น: flag ของ variant ตัวเอง → ให้คะแนนตามเดิม; flag ของ variant **อื่นใดก็ตาม** ในภารกิจนั้น (รวม variant ที่ผู้ใช้เคยได้ในโหมดฝึก/ห้องอื่น — กติกา PM) → บันทึก `competition_disqualifications`, สมาชิกได้ `status: 'disqualified'` และตอบ **403 `{ error: 'COMPETITION_DISQUALIFIED', disqualified: true }`**; อย่างอื่น → `{ success:false, message }` (200); **ห้องแข่งไม่รับ `target_flag` เลย**; 503 ไม่ได้ตั้ง pepper; สมาชิกที่ถูกตัดสิทธิ์ส่งต่อไม่ได้ (403 `COMPETITION_DISQUALIFIED`); 429 ส่งถี่เกิน |
 
 > `CompetitionRoomState.members[].status` อาจเป็น `'disqualified'` (client แปล TH/EN เอง) · route อื่นที่ต้อง running (hint, questions, answer, finish) คืน 409 สำหรับสมาชิกที่ถูกตัดสิทธิ์
 
 ### 10A.3 Admin (`server/adminVariants.ts` → `/api/admin/variants`, admin)
 
-`AdminVariant` = `{ id, missionId, missionTitle, name, description, scenarioText, topology, checklists, isActive: boolean, hasFlag: boolean, pkaFilename, pkaFileSize, pkaUploadedAt, assignmentCount, createdAt, updatedAt }` (ไม่มี hash)
+`AdminVariant` = `{ id, missionId, missionTitle, name, description, scenarioText, topology, checklists, isActive: boolean, hasFlag: boolean, pkaFilename, pkaFileSize, pkaUploadedAt, driveUrl: string \| null, assignmentCount, createdAt, updatedAt }` (ไม่มี hash); (planned) `driveUrl` = ลิงก์ Google Drive ของไฟล์ `.pka` (migration 018 `variants.pka_drive_url`)
 
 | Method | Path | Input | Response / กติกา |
 |---|---|---|---|
 | GET | `/` | query `missionId?` | `{ variants: AdminVariant[] }` |
 | GET | `/:id` | – | `{ variant }`; 404 |
-| POST | `/` | `{ missionId, name (1–120), description?, scenarioText?, topology? (object), checklists? (string[]), isActive? (boolean, default true), flag (FLAG{...}) }` | 201 `{ variant }`; เก็บ flag เป็น `hashFlag()` เท่านั้น; 400, 404 mission, 409 flag ซ้ำกับ variant อื่น หรือชื่อซ้ำในภารกิจเดียวกัน |
-| PUT | `/:id` | เหมือน POST (`flag` ไม่ส่ง = คงเดิม, `missionId` เปลี่ยนไม่ได้) | `{ variant }`; 400/404/409 |
+| POST | `/` | `{ missionId, name (1–120), description?, scenarioText?, topology? (object), checklists? (string[]), isActive? (boolean, default true), flag (FLAG{...}), driveUrl? (string \| null) }` | 201 `{ variant }`; เก็บ flag เป็น `hashFlag()` เท่านั้น; (planned) `driveUrl`: ว่าง/`null` = ไม่มี, ต้องเป็น `https://` host `drive.google.com` หรือ `docs.google.com` ตรงตัว, ไม่มี user/password/port/ช่องว่าง, ≤ 500 ตัวอักษร ไม่งั้น 400 `{ error: 'Drive link must be an https://drive.google.com or https://docs.google.com URL' }`; 400, 404 mission, 409 flag ซ้ำกับ variant อื่น หรือชื่อซ้ำในภารกิจเดียวกัน |
+| PUT | `/:id` | เหมือน POST (`flag` ไม่ส่ง = คงเดิม, `missionId` เปลี่ยนไม่ได้; (planned) `driveUrl` ไม่ส่ง = คงเดิม, `null`/`''` = ลบลิงก์) | `{ variant }`; 400/404/409 |
 | DELETE | `/:id` | – | `{ success: true }`; 409 ถ้ามีผู้ใช้ได้รับ variant แล้ว (ให้ปิดด้วย `isActive:false` แทน) |
 | POST | `/:id/pka` | multipart: `file` (`.pka`/`.pkt`, ≤25 MB, กติกาเดียวกับ `/api/admin/packet-tracer/upload`) | 201/200 `{ variant, replaced }`; 400, 404, 413 ⚠ บน Netlify เก็บใน tmp |
 | GET | `/:id/pka` | – | ไฟล์; 404, 410 |
@@ -332,4 +337,6 @@
 | 2026-12-16 | (planned) security fixes: room variant เลี่ยงตัวที่เคยได้, flag ของ variant ที่เคยได้เอง = ผิดไม่ตัดสิทธิ์, admin ยกเลิกการตัดสิทธิ์, ห้องแข่งต้องมี variant ≥ 2 ต่อภารกิจ และไม่รับ `target_flag`, 503 เมื่อไม่มี pepper ใน production; module test: post-test ครั้งแรกเป็นคะแนน, ต้องทำ pre-test + เรียนจบก่อน (รวม GET), `GET /api/assessment/modules/status`, rate limit; progress รับบท 01–17 | backend-dev |
 | 2026-12-16 | (planned) ยกเลิกการตัดสิทธิ์: เปิดห้องที่จบแบบ `all_finished` กลับเป็น `running` ถ้ายังไม่หมดเวลา, response เพิ่ม `roomReopened` | backend-dev |
 | 2026-12-16 | mount `learningLabsRouter` (`/api/learning/labs`, PUT เฉพาะ admin) และ `playerProfileRouter` (`/api/competitions/profile`); migration 015 `learning_module_labs`, 016 `user_profiles` | db-auth-engineer |
+| 2026-12-16 | (planned) อันดับสดระหว่างแข่ง (ข้อ 7: ผู้เล่นเห็น score/rank/solvedCount/status ของทุกคน, `/leaderboard` ไม่ 403); ลิงก์ Google Drive ต่อ variant (migration 018 `variants.pka_drive_url`, `AdminVariant.driveUrl`, lab route ตอบ 302, 404 `VARIANT_LAB_MISSING`); ดาวน์โหลดแล็บห้องแข่ง/บทเรียน นับ achievement `packet_tracer_download_count` | backend-dev |
 | 2026-12-16 | streak จริงรายวัน (Asia/Bangkok): ผู้ใช้ใหม่ 0, admin reset = 0, migration 017 `users.last_active_date` | db-auth-engineer |
+| 2026-12-16 | `packet_tracer_download_count` นับแล็บไม่ซ้ำ (distinct mission/learning module) แทนจำนวนคลิก กันการฟาร์มผ่าน 302 Drive (ตัดสินใจโดย PM) | backend-dev |
