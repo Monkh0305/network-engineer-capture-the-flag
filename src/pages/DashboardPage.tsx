@@ -17,7 +17,6 @@ import {
   Compass,
   AlertTriangle,
   Play,
-  Lightbulb,
   Radio,
   Signal,
   Check
@@ -59,6 +58,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  // Recent activity derived from the user's real mission progress (completed first, newest first)
+  const recentActivity = [
+    ...missions.filter(m => m.status === 'completed').sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || '')),
+    ...missions.filter(m => m.status === 'in_progress'),
+  ].slice(0, 4);
+
+  const formatRelativeTime = (iso?: string | null) => {
+    if (!iso) return language === 'th' ? 'กำลังดำเนินการ' : 'In progress';
+    const diffMs = Date.now() - new Date(iso).getTime();
+    if (Number.isNaN(diffMs)) return '';
+    const minutes = Math.max(0, Math.floor(diffMs / 60000));
+    if (minutes < 1) return language === 'th' ? 'เมื่อสักครู่' : 'Just now';
+    if (minutes < 60) return language === 'th' ? `${minutes} นาทีที่แล้ว` : `${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return language === 'th' ? `${hours} ชั่วโมงที่แล้ว` : `${hours} hour${hours === 1 ? '' : 's'} ago`;
+    const days = Math.floor(hours / 24);
+    return language === 'th' ? `${days} วันที่แล้ว` : `${days} day${days === 1 ? '' : 's'} ago`;
   };
 
   // Find Mission 05 for hero card or fallback to mission 5
@@ -717,105 +735,40 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             <div className="divide-y divide-slate-100 space-y-3">
-              {/* Row 1: Completed Mission 03 */}
-              <div className="flex items-start justify-between gap-3 pt-2">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 leading-snug">
-                      {language === 'th' ? 'สำเร็จภารกิจ 03' : 'Completed Mission 03'}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {language === 'th' ? 'การแก้ไขปัญหา VLAN' : 'VLAN Troubleshooting'}
-                    </div>
-                  </div>
+              {recentActivity.length === 0 ? (
+                <div className="pt-2 text-xs text-slate-400 leading-relaxed">
+                  {loading
+                    ? (language === 'th' ? 'กำลังโหลดกิจกรรม...' : 'Loading activity...')
+                    : (language === 'th' ? 'ยังไม่มีกิจกรรม เริ่มภารกิจแรกเพื่อดูความคืบหน้าที่นี่' : 'No activity yet. Start your first mission to see progress here.')}
                 </div>
-                <div className="text-right shrink-0">
-                  <div className="text-xs font-bold text-[#22C55E] font-mono">
-                    +150 XP
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    {language === 'th' ? '2 ชั่วโมงที่แล้ว' : '2 hours ago'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Row 2: Captured a Flag */}
-              <div className="flex items-start justify-between gap-3 pt-3">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 mt-0.5">
-                    <Flag className="w-3.5 h-3.5 fill-rose-500" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 leading-snug">
-                      {language === 'th' ? 'พิชิตธงแล้ว' : 'Captured a Flag'}
+              ) : recentActivity.map((m, index) => {
+                const isCompleted = m.status === 'completed';
+                return (
+                  <div key={m.id} className={`flex items-start justify-between gap-3 ${index === 0 ? 'pt-2' : 'pt-3'}`}>
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${isCompleted ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`} aria-hidden="true">
+                        {isCompleted ? <Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" /> : <Play className="w-3.5 h-3.5 fill-blue-600 ml-0.5" />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 leading-snug">
+                          {isCompleted ? (language === 'th' ? 'สำเร็จภารกิจ' : 'Completed mission') : (language === 'th' ? 'กำลังทำภารกิจ' : 'Mission in progress')}
+                        </div>
+                        <div className="text-[11px] text-slate-400 line-clamp-1">
+                          {m.title}
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[10px] font-mono text-slate-400">
-                      FLAG&#123;VLAN_MISCONFIG&#125;
+                    <div className="text-right shrink-0">
+                      <div className={`text-xs font-bold font-mono ${isCompleted && m.xp_earned > 0 ? 'text-[#22C55E]' : 'text-slate-400'}`}>
+                        {isCompleted && m.xp_earned > 0 ? `+${m.xp_earned} XP` : '-'}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        {formatRelativeTime(m.completed_at)}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-xs font-bold text-[#22C55E] font-mono">
-                    +50 XP
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    {language === 'th' ? '2 ชั่วโมงที่แล้ว' : '2 hours ago'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Row 3: Started Mission 05 */}
-              <div className="flex items-start justify-between gap-3 pt-3">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <Play className="w-3.5 h-3.5 fill-blue-600 ml-0.5" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 leading-snug">
-                      {language === 'th' ? 'เริ่มภารกิจ 05' : 'Started Mission 05'}
-                    </div>
-                    <div className="text-[11px] text-slate-400 line-clamp-1">
-                      {language === 'th' ? 'พอร์ต Switch ถูกปิดโดยผู้ดูแล' : 'Administratively Shutdown Switch Port'}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-xs font-bold text-slate-400 font-mono">
-                    -
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    {language === 'th' ? '3 ชั่วโมงที่แล้ว' : '3 hours ago'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Row 4: Used a Hint */}
-              <div className="flex items-start justify-between gap-3 pt-3">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-7 h-7 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
-                    <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 leading-snug">
-                      {language === 'th' ? 'ใช้คำใบ้' : 'Used a Hint'}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {language === 'th' ? 'ภารกิจ 04' : 'Mission 04'}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-xs font-bold text-rose-500 font-mono">
-                    -10 XP
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    {language === 'th' ? '1 วันที่แล้ว' : '1 day ago'}
-                  </div>
-                </div>
-              </div>
+                );
+              })}
             </div>
           </div>
 
