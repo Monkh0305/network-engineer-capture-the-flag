@@ -25,8 +25,8 @@ export const LearningModulePage:React.FC=()=>{
  if(meta.id==='02')return gate(<Module02LongPage meta={meta} content={content}/>);
  if(meta.id==='03')return gate(<Module03LongPage meta={meta} content={content}/>);
  if(meta.id==='04')return gate(<Module04LongPage meta={meta} content={content}/>);
- // Modules 07-17 only have expanded-course content (no LessonSection profile).
- if(Number(meta.id)>=7&&courseSections[meta.id]&&conceptFlows[meta.id])return gate(<ExpandedLearningPage meta={meta} content={content}/>);
+ // Modules 05-17 use the expanded-course page (05-06 have no LessonSection profile either).
+ if(Number(meta.id)>=5&&courseSections[meta.id]&&conceptFlows[meta.id])return gate(<ExpandedLearningPage meta={meta} content={content}/>);
  const complete=async()=>{await api.updateLearningProgress(meta.id,100);const posttest=document.getElementById('module-posttest');if(posttest)posttest.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});else navigate('/missions')};
  const details=lessonDetails[meta.id] || [];
  return gate(<div className="dashboard-page-theme mx-auto max-w-[1500px] space-y-5"><button onClick={()=>navigate('/missions')} className="flex items-center gap-2 text-sm text-cyan-300"><ArrowLeft size={17}/>{tr('กลับหน้าการเรียนรู้','Back to Learning')}</button>

@@ -27,6 +27,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { localizeMission } from '../context/contentLocalization';
 import { buildMissionSummary } from './dashboardModel';
 import { WeeklyProgressChart } from '../components/ui/WeeklyProgressChart';
+import { CountUp, GrowBar, Skeleton } from '../components/ui/MotionKit';
 import { IsometricNetworkSwitch } from '../components/illustrations/IsometricNetworkSwitch';
 
 interface DashboardPageProps {
@@ -241,7 +242,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           {/* 2. Five Metric Cards in a Row */}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
             {/* Card 1: Level */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+            <div style={{ '--i': 0 } as React.CSSProperties} className="fx-lift fx-stagger bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                   <Crown className="w-5 h-5" />
@@ -249,13 +250,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'ระดับ' : 'Level'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {user?.level ?? 1}
+                    <CountUp value={user?.level ?? 1} />
                   </div>
                 </div>
               </div>
               <div className="mt-3 space-y-1">
                 <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-[#22C55E] rounded-full" style={{ width: `${levelPercent}%` }} />
+                  <GrowBar percent={levelPercent} className="bg-[#22C55E] rounded-full" />
                 </div>
                 <div className="text-[10px] text-slate-400 font-mono">
                   {levelNext === null ? `${totalXp.toLocaleString()} XP · ${tr('ระดับสูงสุด', 'Max level')}` : `${totalXp.toLocaleString()} / ${levelNext.toLocaleString()} XP`}
@@ -264,7 +265,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             {/* Card 2: Total XP */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+            <div style={{ '--i': 1 } as React.CSSProperties} className="fx-lift fx-stagger bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                   <Zap className="w-5 h-5 fill-blue-500" />
@@ -272,7 +273,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'XP รวม' : 'Total XP'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {totalXp.toLocaleString()}
+                    <CountUp value={totalXp} />
                   </div>
                 </div>
               </div>
@@ -282,7 +283,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             {/* Card 3: Missions Completed */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+            <div style={{ '--i': 2 } as React.CSSProperties} className="fx-lift fx-stagger bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                   <CheckCircle2 className="w-5 h-5" />
@@ -290,7 +291,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'ภารกิจที่สำเร็จ' : 'Missions Completed'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {summary.completed} <span className="text-xs font-normal text-slate-400">/ {summary.total}</span>
+                    <CountUp value={summary.completed} /> <span className="text-xs font-normal text-slate-400">/ {summary.total}</span>
                   </div>
                 </div>
               </div>
@@ -300,7 +301,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             {/* Card 4: Flags Captured */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+            <div style={{ '--i': 3 } as React.CSSProperties} className="fx-lift fx-stagger bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
                   <Flag className="w-5 h-5 fill-rose-500" />
@@ -308,7 +309,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'ธงที่พิชิตได้' : 'Flags Captured'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {summary.completed}
+                    <CountUp value={summary.completed} />
                   </div>
                 </div>
               </div>
@@ -318,7 +319,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
 
             {/* Card 5: Current Streak */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between col-span-2 sm:col-span-1">
+            <div style={{ '--i': 4 } as React.CSSProperties} className="fx-lift fx-stagger bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col justify-between col-span-2 sm:col-span-1">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
                   <Flame className="w-5 h-5 fill-amber-500" />
@@ -326,7 +327,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'เรียนต่อเนื่อง' : 'Current Streak'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {user?.streak ?? 0} <span className="text-xs font-normal text-slate-400">{language === 'th' ? 'วัน' : (user?.streak ?? 0) === 1 ? 'day' : 'days'}</span>
+                    <CountUp value={user?.streak ?? 0} /> <span className="text-xs font-normal text-slate-400">{language === 'th' ? 'วัน' : (user?.streak ?? 0) === 1 ? 'day' : 'days'}</span>
                   </div>
                 </div>
               </div>
@@ -383,7 +384,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {/* Progress Bar */}
                 <div className="space-y-1.5 max-w-md pt-1">
                   <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-                    <div className="h-full bg-[#22C55E] rounded-full transition-all" style={{ width: `${Math.max(0, Math.min(100, heroMission.completionPercentage || 0))}%` }} />
+                    <GrowBar percent={heroMission.completionPercentage || 0} className="bg-[#22C55E] rounded-full" />
                   </div>
                   <div className="text-[11px] text-slate-400 font-mono">
                     {language === 'th' ? `สำเร็จ ${Math.max(0, Math.min(100, heroMission.completionPercentage || 0))}%` : `${Math.max(0, Math.min(100, heroMission.completionPercentage || 0))}% complete`}
@@ -496,8 +497,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
             {/* Carousel / Grid of 3 Cards with right arrow */}
             <div className="relative">
-              {recommendedMissions.length === 0 && (
-                <p className="text-xs text-slate-500">{loading ? tr('กำลังโหลดภารกิจ...', 'Loading missions...') : tr('ยังไม่มีภารกิจแนะนำในตอนนี้', 'No recommended missions right now.')}</p>
+              {recommendedMissions.length === 0 && loading && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4" role="status" aria-label={tr('กำลังโหลดภารกิจ...', 'Loading missions...')}>{[0, 1, 2].map(n => <Skeleton key={n} className="h-36" />)}</div>
+              )}
+              {recommendedMissions.length === 0 && !loading && (
+                <p className="text-xs text-slate-500">{tr('ยังไม่มีภารกิจแนะนำในตอนนี้', 'No recommended missions right now.')}</p>
               )}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {recommendedMissions.map((m) => (

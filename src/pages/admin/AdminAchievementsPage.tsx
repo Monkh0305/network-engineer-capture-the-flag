@@ -8,7 +8,7 @@ const iconOptions = ['Cable', 'ShieldAlert', 'Route', 'Network', 'Zap', 'Award',
 const conditionLabels: Record<string, string> = {
   mission_count: 'จำนวน Mission ที่สำเร็จ', category_routing: 'Mission หมวด Routing', category_vlan: 'Mission หมวด VLAN',
   category_ip_addressing: 'Mission หมวด IP Addressing', no_hint_completion: 'สำเร็จโดยไม่ใช้ Hint', perfect_score_count: 'Mission คะแนนเต็ม',
-  packet_tracer_download_count: 'จำนวนดาวน์โหลด Packet Tracer', xp_total: 'XP รวม',
+  packet_tracer_download_count: 'จำนวนแล็บ Packet Tracer ที่ดาวน์โหลด (ไม่ซ้ำ)', xp_total: 'XP รวม',
 };
 
 export const AdminAchievementsPage: React.FC = () => {

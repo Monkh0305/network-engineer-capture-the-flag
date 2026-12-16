@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Skeleton } from '../components/ui/MotionKit';
 import { Crown, RadioTower, Trophy, Zap } from 'lucide-react';
 import { LeaderboardUser, User } from '../types';
 import { api } from '../services/api';
@@ -94,6 +95,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ currentUser })
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--ctf-border)]">
+              {loading && [0, 1, 2, 3, 4].map((n) => <tr key={`sk-${n}`} aria-hidden="true"><td colSpan={6} className="px-5 py-3"><Skeleton className="h-8" /></td></tr>)}
               {leaderboard.map((user) => (
                 <LeaderboardRow
                   key={user.id}

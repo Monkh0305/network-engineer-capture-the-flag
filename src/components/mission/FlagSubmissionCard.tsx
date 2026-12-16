@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { ApiError, Mission } from '../../types';
 import { Flag, Trophy, Coins, Zap, CheckCircle2, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import { CelebrationBurst } from '../ui/MotionKit';
 
 interface FlagSubmissionCardProps {
   mission: Mission;
@@ -20,6 +21,8 @@ export const FlagSubmissionCard: React.FC<FlagSubmissionCardProps> = ({
   const [flagInput, setFlagInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [justCaptured, setJustCaptured] = useState(false);
   const [completionResult, setCompletionResult] = useState<any>(
     mission.status === 'completed' ? {
       success: true,
@@ -37,11 +40,12 @@ export const FlagSubmissionCard: React.FC<FlagSubmissionCardProps> = ({
       setSubmitting(true);
       const res = await onCompleteMission(flagInput.trim());
       setCompletionResult(res);
+      setJustCaptured(true);
     } catch (err: any) {
       const status = (err as ApiError)?.status;
       if (status === 429) setErrorMsg(language === 'th' ? 'ส่ง Flag บ่อยเกินไป กรุณารอประมาณ 1 นาทีแล้วลองใหม่' : 'Too many attempts. Please wait about a minute and try again.');
       else if (status === 403) setErrorMsg(language === 'th' ? 'ตอบคำถามของภารกิจให้ถูกทุกข้อก่อนส่ง Flag' : 'Answer every mission question correctly before submitting the flag.');
-      else setErrorMsg(language === 'th' ? 'รหัสธงไม่ถูกต้อง กรุณาตรวจสอบผลการวิเคราะห์อีกครั้ง' : (err?.message || 'Incorrect flag. Verify your investigation.'));
+      else { if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) formRef.current?.animate?.([{ translate: '0 0' }, { translate: '-6px 0' }, { translate: '5px 0' }, { translate: '-4px 0' }, { translate: '0 0' }], { duration: 380 }); setErrorMsg(language === 'th' ? 'รหัสธงไม่ถูกต้อง กรุณาตรวจสอบผลการวิเคราะห์อีกครั้ง' : (err?.message || 'Incorrect flag. Verify your investigation.')); }
     } finally {
       setSubmitting(false);
     }
@@ -87,7 +91,8 @@ export const FlagSubmissionCard: React.FC<FlagSubmissionCardProps> = ({
 
       {/* When Completed */}
       {isCompleted ? (
-        <div className="space-y-6 text-center py-2 animate-in zoom-in-95">
+        <div className="relative space-y-6 text-center py-2 animate-in zoom-in-95">
+          {justCaptured && <CelebrationBurst />}
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-[#2ECC71]/20 border-2 border-[#2ECC71] text-[#2ECC71] shadow-[0_0_20px_rgba(46,204,113,0.4)]">
             <Trophy className="w-8 h-8" />
           </div>
@@ -139,7 +144,7 @@ export const FlagSubmissionCard: React.FC<FlagSubmissionCardProps> = ({
         </div>
       ) : (
         /* Flag Input Form */
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
           <div className="text-xs text-[#8D9BA8] leading-relaxed">
             {language === 'th' ? <>ส่งรหัสธงที่ได้รับหลังจากตรวจสอบปัญหาและตอบคำถามยืนยันครบแล้ว รูปแบบมาตรฐานคือ <span className="font-mono text-[#F5C542]">FLAG{'{...}'}</span></> : <>Submit the flag acquired after completing the investigation and answering the verification questions. The flag is in the standard format: <span className="font-mono text-[#F5C542]">FLAG{'{...}'}</span>.</>}
           </div>

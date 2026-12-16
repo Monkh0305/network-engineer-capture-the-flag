@@ -1,10 +1,12 @@
 import React, { useEffect, useId, useState } from 'react';
-import { KeyRound, Save, X } from 'lucide-react';
+import { KeyRound, Link2, Save, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import type { AdminVariant, AdminVariantInput } from '../../types';
 
 // Mirrors FLAG_FORMAT in server/flags.ts (validated again on the server).
 const FLAG_FORMAT = /^FLAG\{[^{}\s]{1,120}\}$/i;
+// Client hint only; the server validates the Drive link again (api-contract 10A.3).
+const DRIVE_URL = /^https:\/\/(drive|docs)\.google\.com\/\S*$/i;
 
 interface AdminVariantFormProps {
   missionId: number;
@@ -27,6 +29,7 @@ export const AdminVariantForm: React.FC<AdminVariantFormProps> = ({ missionId, v
   const [topologyText, setTopologyText] = useState('{}');
   const [checklistsText, setChecklistsText] = useState('[]');
   const [isActive, setIsActive] = useState(true);
+  const [driveUrl, setDriveUrl] = useState('');
   // Write-only: never prefilled from the server and cleared after every submit attempt.
   const [flag, setFlag] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -38,6 +41,7 @@ export const AdminVariantForm: React.FC<AdminVariantFormProps> = ({ missionId, v
     setTopologyText(pretty(variant?.topology, '{}'));
     setChecklistsText(pretty(variant?.checklists, '[]'));
     setIsActive(variant ? variant.isActive : true);
+    setDriveUrl(variant?.driveUrl || '');
     setFlag('');
     setErrors({});
   }, [variant, missionId]);
@@ -62,11 +66,15 @@ export const AdminVariantForm: React.FC<AdminVariantFormProps> = ({ missionId, v
     const trimmedFlag = flag.trim();
     if (!variant && !trimmedFlag) nextErrors.flag = tr('ต้องกำหนด flag เมื่อสร้าง variant ใหม่', 'A flag is required for a new variant.');
     else if (trimmedFlag && !FLAG_FORMAT.test(trimmedFlag)) nextErrors.flag = tr('flag ต้องอยู่ในรูปแบบ FLAG{...} ไม่มีช่องว่าง (1-120 ตัวอักษรในวงเล็บ)', 'The flag must look like FLAG{...} with no spaces (1-120 characters inside).');
+    const trimmedDrive = driveUrl.trim();
+    if (trimmedDrive && (trimmedDrive.length > 500 || !DRIVE_URL.test(trimmedDrive))) nextErrors.driveUrl = tr('ลิงก์ต้องขึ้นต้นด้วย https://drive.google.com/ หรือ https://docs.google.com/ (ไม่เกิน 500 ตัวอักษร)', 'The link must start with https://drive.google.com/ or https://docs.google.com/ (max 500 characters).');
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) { setFlag(''); return; }
     const input: AdminVariantInput = { name: trimmedName, description: description.trim(), scenarioText: scenarioText.trim(), topology, checklists, isActive };
     if (!variant) input.missionId = missionId;
     if (trimmedFlag) input.flag = trimmedFlag;
+    // Omit = keep, '' = clear (api-contract 10A.3).
+    if (variant ? trimmedDrive !== (variant.driveUrl || '') : trimmedDrive) input.driveUrl = trimmedDrive;
     setFlag('');
     await onSubmit(input);
   };
@@ -95,6 +103,7 @@ export const AdminVariantForm: React.FC<AdminVariantFormProps> = ({ missionId, v
         <div><label htmlFor={`${id}-flag`} className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-300"><KeyRound className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />Flag {!variant && <span aria-hidden="true" className="text-red-300">*</span>}{variant?.hasFlag && <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">{tr('ตั้งไว้แล้ว', 'Set')}</span>}</label><input id={`${id}-flag`} type="text" value={flag} autoComplete="off" data-lpignore="true" data-1p-ignore="true" spellCheck={false} required={!variant} aria-invalid={Boolean(errors.flag)} aria-describedby={described('flag', `${id}-flag-hint`)} onChange={(event) => setFlag(event.target.value)} placeholder={variant ? tr('เว้นว่าง = ใช้ flag เดิม', 'Leave blank to keep the current flag') : 'FLAG{...}'} className={`${fieldClass} h-11 font-mono [-webkit-text-security:disc]`} /><p id={`${id}-flag-hint`} className="mt-1 text-[11px] text-slate-500">{tr('รูปแบบ FLAG{...} · ต้องไม่ซ้ำกับ variant อื่นและ flag เดิมของภารกิจ · ระบบเก็บเป็น hash และจะไม่แสดงกลับมาอีก', 'Format FLAG{...} · must differ from other variants and the mission legacy flag · stored as a hash and never shown again')}</p>{errorText('flag')}</div>
         <label className="flex h-11 items-center gap-2.5 rounded-xl border border-slate-700 px-3 text-sm text-slate-300 md:mt-6"><input type="checkbox" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} className="h-4 w-4 accent-cyan-500" />{tr('เปิดใช้งาน (สุ่มให้ผู้เรียนได้)', 'Active (can be assigned)')}</label>
       </div>
+      <div><label htmlFor={`${id}-drive`} className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-300"><Link2 className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />{tr('ลิงก์ Google Drive (.pka) · ไม่บังคับ', 'Google Drive link (.pka) · optional')}</label><input id={`${id}-drive`} type="url" value={driveUrl} maxLength={500} autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.driveUrl)} aria-describedby={described('driveUrl', `${id}-drive-hint`)} onChange={(event) => setDriveUrl(event.target.value)} placeholder="https://drive.google.com/file/d/..." className={`${fieldClass} h-11 font-mono`} /><p id={`${id}-drive-hint`} className="mt-1 text-[11px] text-slate-500">{tr('ผู้เรียนจะถูกพาไปดาวน์โหลดที่ลิงก์นี้ (ตั้งสิทธิ์แชร์เป็น "ทุกคนที่มีลิงก์") · เว้นว่างเพื่อลบลิงก์', 'Learners are redirected to this link (set sharing to "Anyone with the link") · leave blank to remove the link')}</p>{errorText('driveUrl')}</div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-slate-800 pt-4">
         <button type="button" onClick={onCancel} className="h-10 rounded-xl border border-slate-700 px-4 text-sm font-bold text-slate-300 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">{tr('ยกเลิก', 'Cancel')}</button>
         <button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-xl bg-cyan-400 px-5 text-sm font-black text-slate-950 hover:bg-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"><Save className="h-4 w-4" />{saving ? tr('กำลังบันทึก...', 'Saving...') : variant ? tr('บันทึกการแก้ไข', 'Save changes') : tr('สร้าง variant', 'Create variant')}</button>

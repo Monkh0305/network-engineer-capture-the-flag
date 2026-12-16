@@ -49,6 +49,7 @@ export const LessonSection:React.FC<{module:LearningModuleMeta;index:number;lang
   return <section id={anchors[index]} className="module-long-section learning-section scroll-mt-28">
    <div className="learning-section-heading"><span className="learning-section-number">03.{index+1}</span><div className="min-w-0"><h2 className="learning-section-title">{title}</h2><p className="learning-section-intro">{content.overview[language]}</p></div></div>
    <Module03Visual index={index} language={language}/>
+   {content.pitfall&&<Module04Pitfall pitfall={content.pitfall[language]} language={language}/>}
    {content.example&&<pre className="mt-4 overflow-x-auto rounded-xl border border-slate-700 bg-[#050b11] p-4 text-sm text-emerald-300"><code>{content.example}</code></pre>}
   </section>;
  }

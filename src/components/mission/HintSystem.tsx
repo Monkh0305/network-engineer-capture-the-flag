@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Lightbulb, AlertTriangle, Lock, CheckCircle2, ChevronDown, ChevronUp, Sparkles, Send } from 'lucide-react';
 import { Hint } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
@@ -94,6 +95,8 @@ export const HintSystem: React.FC<HintSystemProps> = ({
           </div>
           <button
             onClick={() => { setIsOpen(!isOpen); void checkAiStatus(); }}
+            aria-expanded={isOpen}
+            aria-label={isOpen ? (language === 'th' ? 'ซ่อนคำใบ้' : 'Hide hints') : (language === 'th' ? 'แสดงคำใบ้' : 'Show hints')}
             className="p-1.5 rounded hover:bg-[#161F29] text-[#8D9BA8] hover:text-[#F4F6F8] transition-colors"
           >
             {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -145,11 +148,15 @@ export const HintSystem: React.FC<HintSystemProps> = ({
                   )}
                 </div>
 
-                {isUnlocked && hint.hint_text && (
-                  <div className="mt-2.5 pt-2 border-t border-[#263241]/70 text-xs text-[#F4F6F8] leading-relaxed font-mono bg-[#111820] p-2.5 rounded">
-                    "{hint.hint_text}"
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {isUnlocked && hint.hint_text && (
+                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
+                      <div className="mt-2.5 pt-2 border-t border-[#263241]/70 text-xs text-[#F4F6F8] leading-relaxed font-mono bg-[#111820] p-2.5 rounded">
+                        "{hint.hint_text}"
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })}

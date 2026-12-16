@@ -140,6 +140,18 @@ export const NetworkTopology: React.FC<NetworkTopologyProps> = ({
                   strokeDasharray={strokeDash}
                   className={isDown ? 'animate-pulse' : ''}
                 />
+                {!isDown && (
+                  <line
+                    x1={`${sourceNode.x}%`}
+                    y1={`${sourceNode.y}%`}
+                    x2={`${targetNode.x}%`}
+                    y2={`${targetNode.y}%`}
+                    stroke={isWarning ? '#F5C542' : '#00C2FF'}
+                    strokeWidth={4}
+                    className="fx-link-flow"
+                    aria-hidden="true"
+                  />
+                )}
                 {link.label && (
                   <text
                     x={`${midX}%`}

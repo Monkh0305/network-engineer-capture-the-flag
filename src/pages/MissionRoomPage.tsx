@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   FileText, 
   Network, 
@@ -25,7 +25,8 @@ import { HintSystem } from '../components/mission/HintSystem';
 import { CtfQuestionCard } from '../components/mission/CtfQuestionCard';
 import { FlagSubmissionCard } from '../components/mission/FlagSubmissionCard';
 import { useLanguage } from '../context/LanguageContext';
-import { localizeHint, localizeMission, localizeQuestion } from '../context/contentLocalization';
+import { RewardToasts, RewardToastData } from '../components/ui/MotionKit';
+import { localizeAchievement, localizeHint, localizeMission, localizeQuestion } from '../context/contentLocalization';
 
 interface MissionRoomPageProps {
   missionId: number;
@@ -50,6 +51,19 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
   const [checklistCompleted, setChecklistCompleted] = useState<Record<number, boolean>>({});
   const [showInstructionsModal, setShowInstructionsModal] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [labUnavailable, setLabUnavailable] = useState(false);
+  const [toasts, setToasts] = useState<RewardToastData[]>([]);
+  const rewardBaseline = useRef<{ level: number; unlocked: Set<number> } | null>(null);
+  const dismissToast = useCallback((id: number) => setToasts(items => items.filter(item => item.id !== id)), []);
+
+  // Baseline before a capture so a level-up / new achievement can be detected from existing endpoints only.
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([api.getMe(), api.getAchievements()]).then(([me, ach]) => {
+      if (!cancelled) rewardBaseline.current = { level: me.user.level, unlocked: new Set(ach.achievements.filter(a => a.is_unlocked === 1).map(a => a.id)) };
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [missionId]);
 
   useEffect(() => {
     loadMissionData();
@@ -64,6 +78,7 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
       ]);
 
       setMission(localizeMission(mRes.mission, language));
+      setLabUnavailable(Boolean(mRes.variant?.labUnavailable));
       setTasks(mRes.tasks);
       setActiveTask(mRes.tasks[0]?.order_index ?? 1);
       setHints(mRes.hints.map(h => localizeHint(h, language)));
@@ -142,7 +157,21 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
     if (onUserStatsUpdated) {
       onUserStatsUpdated();
     }
+    void announceRewards(res.user?.level);
     return res;
+  };
+
+  const announceRewards = async (newLevel?: number) => {
+    const base = rewardBaseline.current;
+    if (!base) return;
+    const found: RewardToastData[] = [];
+    if (typeof newLevel === 'number' && newLevel > base.level) found.push({ id: Date.now(), kind: 'level', title: language === 'th' ? `ระดับ ${newLevel}` : `Level ${newLevel}` });
+    try {
+      const ach = await api.getAchievements();
+      ach.achievements.filter(a => a.is_unlocked === 1 && !base.unlocked.has(a.id)).forEach((a, i) => found.push({ id: Date.now() + i + 1, kind: 'achievement', title: localizeAchievement(a, language).name }));
+      rewardBaseline.current = { level: Math.max(base.level, newLevel ?? 0), unlocked: new Set(ach.achievements.filter(a => a.is_unlocked === 1).map(a => a.id)) };
+    } catch { /* toast is optional */ }
+    if (found.length) setToasts(items => [...items, ...found]);
   };
 
   const handleDownloadLab = () => {
@@ -150,7 +179,8 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
     const url = api.getLabDownloadUrl(mission.packet_tracer_file, mission.id);
     const link = document.createElement('a');
     link.href = url;
-    link.download = mission.packet_tracer_file;
+    link.target = '_blank';
+    link.rel = 'noopener';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -432,14 +462,18 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                  <button
+                  {labUnavailable ? (
+                    <div role="status" className="rounded-lg border border-[#263241] bg-[#161F29] px-4 py-2 text-xs text-[#8D9BA8]">
+                      {language === 'th' ? 'โจทย์ชุดของคุณไม่มีไฟล์แล็บ Packet Tracer ให้ดาวน์โหลด' : 'Your challenge variant has no Packet Tracer lab file to download.'}
+                    </div>
+                  ) : <button
                     id="download-lab-btn"
                     onClick={handleDownloadLab}
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F5C542] px-4 py-2 text-xs font-bold text-[#0B0F14] shadow-[0_0_15px_rgba(245,197,66,0.3)] hover:bg-[#F5C542]/90 sm:w-auto"
                   >
                     <Download className="w-4 h-4" />
                     <span>{t('room.download_lab')}</span>
-                  </button>
+                  </button>}
 
                   <button
                     id="open-instructions-btn"
@@ -679,6 +713,7 @@ export const MissionRoomPage: React.FC<MissionRoomPageProps> = ({
           </div>
         </div>
       )}
+      <RewardToasts items={toasts} onDismiss={dismissToast} />
     </div>
   );
 };

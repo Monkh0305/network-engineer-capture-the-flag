@@ -505,10 +505,27 @@ export interface CompetitionMissionVariant {
   topology: unknown;
   checklists: unknown[];
   hasLabFile: boolean;
+  /** True when sibling variants ship their own lab but this one has none: hide the download even if the mission has a file. */
+  labUnavailable?: boolean;
 }
 
-// While results are hidden, other players' rows carry only userId, username, joinedAt, isBot,
-// avatar, isCurrentUser and a coarse status; progress fields below are then absent.
+/** Other players'/bots' row while the room is live (api-contract 7): ranking fields only, no detail fields. */
+export interface CompetitionLiveMember {
+  userId: number;
+  username: string;
+  joinedAt: string;
+  isBot: number;
+  /** Bot icon name; real players are null (initials fallback). */
+  avatar: string | null;
+  isCurrentUser: boolean;
+  rank: number;
+  score: number;
+  solvedCount: number;
+  status: 'active' | 'finished' | 'disqualified';
+}
+
+// Own row, host view and finished rooms carry the full row; other live rows are CompetitionLiveMember
+// (detail fields below absent), so every detail field stays optional.
 export interface CompetitionMember {
   userId: number;
   username: string;
@@ -517,9 +534,8 @@ export interface CompetitionMember {
   correctCount?: number;
   hintsUsed?: number;
   elapsedMs?: number | null;
-  /** Hidden from players until the room has ended (the host always receives it). */
   score?: number;
-  /** Hidden from players until the room has ended; equal standings share a rank. */
+  /** Equal standings share a rank. */
   rank?: number;
   isCurrentUser: boolean;
   isBot: number;
@@ -527,7 +543,7 @@ export interface CompetitionMember {
   lastSolvedAt?: string | null;
   solvedCount?: number;
   botDifficulty?: 'easy' | 'medium' | 'hard';
-  avatar?: 'router' | 'switch' | 'server' | 'packet' | 'terminal' | 'node';
+  avatar?: string | null;
 }
 
 export interface CompetitionRoomState {
@@ -565,7 +581,6 @@ export interface CompetitionRoomState {
 export interface CompetitionHint {
   id: number;
   hintOrder: number;
-  /** Hidden from players while the room is running. */
   penalty?: number;
   hintText: string | null;
   isUnlocked: number;
@@ -663,6 +678,8 @@ export interface AdminVariant {
   pkaFilename: string | null;
   pkaFileSize: number | null;
   pkaUploadedAt: string | null;
+  /** Google Drive link of the .pka (null = none). */
+  driveUrl: string | null;
   assignmentCount: number;
   createdAt: string;
   updatedAt: string;
@@ -677,6 +694,8 @@ export interface AdminVariantInput {
   checklists: unknown[];
   isActive: boolean;
   flag?: string;
+  /** Omit = keep, '' or null = clear. */
+  driveUrl?: string | null;
 }
 export type AdminFlagSubmissionResult = 'correct' | 'incorrect' | 'other_variant';
 export interface AdminFlagSubmission {

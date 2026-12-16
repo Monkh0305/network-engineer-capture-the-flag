@@ -6,7 +6,7 @@ import {
   AdminLearningPathStage, AdminAchievement, UserLearningPath, AdminAssessment,
   AdminAssessmentQuestion, AdminAssessmentResult, AdminAssessmentMetrics, AdminAnalyticsData,
   AdminReportsData, AdminReportOptions, AdminActivityResponse, CompetitionMission,
-  CompetitionRoomState, CompetitionQuestion, CompetitionHint, ModuleAssessmentPhase, ModuleAssessmentOption,
+  CompetitionRoomState, CompetitionMember, CompetitionQuestion, CompetitionHint, ModuleAssessmentPhase, ModuleAssessmentOption,
   ModuleAssessmentResponse, ModuleAssessmentSubmitResponse, ModuleAssessmentResults, LearningLabFile,
   ModuleAssessmentStatusResponse, AdminVariant, AdminVariantInput, AdminFlagSubmissionsResponse,
   AdminDisqualification, AdminRevokeDisqualificationResponse, CompetitionMissionVariant
@@ -380,7 +380,7 @@ export const api = {
     return request<{ missions: Mission[] }>('/api/missions');
   },
 
-  async getMission(id: number): Promise<{ mission: Mission; tasks: MissionTask[]; hints: Hint[] }> {
+  async getMission(id: number): Promise<{ mission: Mission; tasks: MissionTask[]; hints: Hint[]; variant?: CompetitionMissionVariant | null }> {
     return request<{ mission: Mission; tasks: MissionTask[]; hints: Hint[] }>(`/api/missions/${id}`);
   },
 
@@ -494,7 +494,10 @@ export const api = {
   getCompetitionLabUrl(code: string, missionId: number): string {
     return apiUrl(`/api/competitions/rooms/${encodeURIComponent(code)}/missions/${missionId}/lab`);
   },
-  async unlockCompetitionHint(code: string, hintId: number): Promise<{ hintText: string; penalty?: number; totalPenalty?: number }> {
+  async getCompetitionLeaderboard(code: string): Promise<{ leaderboard: CompetitionMember[] }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/leaderboard`);
+  },
+  async unlockCompetitionHint(code: string, hintId: number): Promise<{ id: number; hintOrder: number; hintText: string; penalty: number; totalHintsUsed: number; totalPenalty: number }> {
     return request(`/api/competitions/rooms/${encodeURIComponent(code)}/hints/${hintId}`, { method: 'POST' });
   },
   async submitCompetitionFlag(code: string, missionId: number, flag: string): Promise<{ success: boolean; message?: string; score?: number; awardedScore?: number; penalty?: number; elapsedMs?: number | null; completed?: boolean; state?: CompetitionRoomState }> {

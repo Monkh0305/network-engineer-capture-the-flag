@@ -7,7 +7,7 @@ import type{LearningModule}from'../../content/learning/modules';
 import{useLanguage}from'../../context/LanguageContext';
 import{api}from'../../services/api';
 import{LessonSection}from'./LessonSection';
-import'./Module01.css';
+import'./Module01.css';import{LabDownloads}from'./LabDownloads';import{LessonVideos}from'./LessonVideos';
 
 const anchors=Array.from({length:11},(_,index)=>`section-${index}`);
 
@@ -28,7 +28,7 @@ export const Module04LongPage=({meta,content}:{meta:LearningModuleMeta;content:L
    <nav className="module01-toc hidden max-h-[calc(100vh-8rem)] overflow-y-auto lg:sticky lg:top-28 lg:block" aria-label={th?'สารบัญบทเรียน':'Table of contents'}><h2>{th?'หัวข้อบทเรียน':'Contents'}</h2>{labels.map((item,index)=><button key={item.id} aria-current={active===item.id?'location':undefined} onClick={()=>go(item.id)}><span>{String(index+1).padStart(2,'0')}</span>{item.label}</button>)}</nav>
    <main className="min-w-0">{meta.sections.map((_,index)=><LessonSection key={anchors[index]} module={meta} index={index} language={language}/>)}
     <section id="mini-quiz" className="module-end-section"><h2>Mini Quiz</h2>{content.quiz.map((q,qi)=><article key={q.question.en}><p>{qi+1}. {q.question[language]}</p><div>{q.choices.map((choice,ci)=><button key={choice.en} onClick={()=>setAnswers(value=>({...value,[qi]:ci}))} data-result={answers[qi]===ci?(ci===q.answer?'correct':'wrong'):'idle'}>{choice[language]}</button>)}</div>{answers[qi]!==undefined&&<small>{q.explanation[language]}</small>}</article>)}</section>
-    <section id="practice-lab" className="module-end-section"><h2 className="flex items-center gap-2"><FlaskConical/>Practice Lab</h2><h3>{meta.lab.title[language]}</h3><ul>{meta.lab.objectives.map(item=><li key={item.en}>• {item[language]}</li>)}</ul><p>{th?'เวลาโดยประมาณ':'Estimated time'}: {meta.lab.minutes} {th?'นาที':'minutes'}</p><button disabled>{th?'ไฟล์แบบฝึกปฏิบัติยังไม่พร้อมใช้งาน':'Practice file not yet available'}</button></section>
+    <section id="practice-lab" className="module-end-section"><h2 className="flex items-center gap-2"><FlaskConical/>Practice Lab</h2><h3>{meta.lab.title[language]}</h3><ul>{meta.lab.objectives.map(item=><li key={item.en}>• {item[language]}</li>)}</ul><p>{th?'เวลาโดยประมาณ':'Estimated time'}: {meta.lab.minutes} {th?'นาที':'minutes'}</p><LabDownloads moduleId={meta.id} language={language}/></section><LessonVideos videos={content.videos} language={language}/>
     <section id="references" className="module-end-section"><h2>{th?'เอกสารอ้างอิง':'References'}</h2><ul>{meta.materials.map(name=><li key={name}><a href={materialUrl(name)} target="_blank" rel="noreferrer"><ExternalLink size={15}/>{name}</a></li>)}</ul></section>
     <button onClick={()=>void complete()} className="module-complete"><CheckCircle2/>{th?'ทำเครื่องหมายว่าเรียนจบ':'Complete module'}</button>
    </main>

@@ -8,6 +8,7 @@ import { coursePractices, courseSections } from '../../content/learning/expanded
 import { conceptFlows } from '../../content/learning/conceptFlows';
 import { CourseTopology } from './CourseTopology';
 import { LabDownloads } from './LabDownloads';
+import { LessonVideos } from './LessonVideos';
 import { useLanguage } from '../../context/LanguageContext';
 import { api } from '../../services/api';
 import './Module01.css';
@@ -53,6 +54,7 @@ export const ExpandedLearningPage:React.FC<{meta:LearningModuleMeta;content:Lear
     </section>
     <section id="mini-quiz" className="expanded-card learning-mini-quiz"><p className="expanded-kicker">CHECK YOUR UNDERSTANDING</p><h2>Mini Quiz</h2>{content.quiz.map((question,qi)=><article className="learning-quiz-question mt-4 rounded-xl p-4" key={question.question.en}><p>{qi+1}. {question.question[language]}</p><div className="mt-3 grid gap-2">{question.choices.map((choice,ci)=><button className={`learning-quiz-choice rounded-lg border p-3 text-left ${answers[qi]===ci?(ci===question.answer?'is-correct':'is-incorrect'):''}`} key={choice.en} aria-pressed={answers[qi]===ci} onClick={()=>setAnswers(value=>({...value,[qi]:ci}))}>{choice[language]}</button>)}</div>{answers[qi]!==undefined&&<p className="learning-quiz-explanation mt-3" role="status">{answers[qi]===question.answer?(th?'ถูกต้อง — ':'Correct — '):(th?'ลองทบทวนหลักฐาน — ':'Review the evidence — ')}{question.explanation[language]}</p>}</article>)}{allAnswered&&<p className="expanded-quiz-summary">{th?'ตอบถูก':'Correct'} {correct}/{content.quiz.length} · {th?'ย้อนอ่านหัวข้อและลองตอบใหม่ได้':'Review the sections and retry as needed'}</p>}</section>
     <section id="practice-lab" className="expanded-card"><p className="expanded-kicker">PRACTICE LAB</p><h2>{practice.task[language]}</h2><ol className="expanded-lab-steps">{practice.steps.map(step=><li key={step.en}>{step[language]}</li>)}</ol><div className="expanded-check"><CheckCircle2 size={20}/><div><b>{th?'เกณฑ์ตรวจงาน':'Acceptance criteria'}</b><p>{practice.expected[language]}</p></div></div><LabDownloads moduleId={meta.id} language={language}/></section>
+    <LessonVideos videos={content.videos} language={language}/>
     <section className="expanded-card"><p className="expanded-kicker">PRIMARY MATERIALS</p><h2>{th?'เอกสารประกอบบทเรียน':'Source materials'}</h2><ul className="expanded-sources">{meta.materials.map(file=><li key={file}><a href={materialUrl(file)} target="_blank" rel="noreferrer"><ExternalLink size={16}/>{file}</a></li>)}</ul></section>
     {error&&<p role="alert" className="expanded-error">{error}</p>}<button disabled={busy} className="module-complete" onClick={()=>void complete()}><CheckCircle2/>{busy?(th?'กำลังบันทึก…':'Saving…'):(th?'ทำเครื่องหมายว่าเรียนจบ':'Mark module complete')}</button>
    </main>

@@ -16,6 +16,7 @@ const knownMessages: Array<[RegExp, string, string]> = [
   [/^Topology must be a JSON object/i, 'Topology ต้องเป็น JSON object', 'Topology must be a JSON object.'],
   [/^Checklists must be/i, 'Checklists ต้องเป็น JSON array', 'Checklists must be a JSON array.'],
   [/^A variant cannot move to another mission/i, 'ย้าย variant ไปภารกิจอื่นไม่ได้', 'A variant cannot move to another mission.'],
+  [/^Drive link must be/i, 'ลิงก์ Drive ต้องเป็น https://drive.google.com หรือ https://docs.google.com', 'The Drive link must be an https://drive.google.com or https://docs.google.com URL.'],
   [/^Variant not found/i, 'ไม่พบ variant นี้ (อาจถูกลบไปแล้ว)', 'Variant not found (it may have been deleted).'],
   [/^Mission not found/i, 'ไม่พบภารกิจ', 'Mission not found.'],
   [/^File is too large/i, 'ไฟล์ใหญ่เกินไป (สูงสุด 25 MB)', 'The file is too large (maximum 25 MB).'],
