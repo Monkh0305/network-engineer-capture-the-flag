@@ -95,26 +95,36 @@
 
 ## 7. Competitions (`server/competitions.ts`, mount ที่ `/api/competitions`, ทุก route ต้องเป็น user)
 
-`CompetitionRoomState` = `{ room: { id, code, missionId, missionTitle, …, status: 'waiting'|'lobby'|'countdown'|'running'|'finished'|'cancelled', durationSeconds, startedAt, remainingSeconds, roomName, maxParticipants }, missions[], members[] (รวม bot ที่ `userId` ติดลบ), isHost, serverTime }`
+`CompetitionRoomState` = `{ room: { id, code, missionId, missionTitle, …, status: 'waiting'|'lobby'|'countdown'|'running'|'finished'|'cancelled', durationSeconds, startedAt, remainingSeconds, roomName, maxParticipants }, missions[], members[] (รวม bot ที่ `userId` ติดลบ), isHost, serverTime, solvedMissionIds }`
+
+กติกาการแข่งขัน:
+- **host ไม่ใช่ผู้แข่งขัน:** สร้างห้องแล้ว `members` ว่าง, host ไม่นับในความจุ `maxParticipants`, host ส่ง flag / เปิด hint / answer / finish ได้ 409 (host ที่ไม่มีแถวสมาชิก). host จะกลายเป็นผู้แข่งขันก็ต่อเมื่อเรียก `GET …/missions/:missionId/variant` เองตอนห้อง running (พฤติกรรมเดิมของ API, UI ไม่เรียก)
+- **ซ่อนคะแนน/อันดับระหว่างแข่ง:** ผู้เล่นที่ไม่ใช่ host จะไม่ได้รับ `missions[].scoreValue`, `members[].score`, `members[].rank`, `hints[].penalty`, `totalPenalty`, และ `score/awardedScore/penalty` ใน response ของ flag จนกว่าห้องจะ `finished`/`cancelled`; ระหว่างซ่อน `members` เรียงตามเวลาเข้าห้อง. host เห็นทุกฟิลด์เสมอ
+- `solvedMissionIds: number[]` = ภารกิจที่ผู้เรียกแก้แล้วในห้องนี้
+- **คะแนน:** ภารกิจละ `scoreValue` = 1000 + โบนัสเวลา `floor(500 × เวลาห้องที่เหลือ/เวลาห้องทั้งหมด)` − penalty ของ hint ของภารกิจนั้น (หักครั้งเดียวต่อภารกิจ, ไม่ต่ำกว่า 0); hint ของภารกิจที่ยังไม่แก้ไม่หักคะแนน; `/answer` และ `/finish` ไม่เปลี่ยนคะแนน; timeout เก็บคะแนนที่ได้ไว้
+- **อันดับ:** เรียง score → solvedCount → lastSolvedAt เร็วกว่า; ค่าเท่ากันได้อันดับร่วมกัน; ผู้ถูกตัดสิทธิ์อยู่ท้าย
+- **จบอัตโนมัติ (`endReason: 'all_finished'`):** เมื่อมีผู้แข่งขันอย่างน้อย 1 (สมาชิกที่ไม่ได้ออก หรือ bot) และไม่มีสมาชิก/bot ที่ยัง `active` (ผู้ถูกตัดสิทธิ์ไม่ขวาง, bot ต้องจบก่อน); ห้องที่มีแต่ host จะ running จนหมดเวลา. response ของ flag ข้อสุดท้ายคืน `state` ที่ `finished` พร้อมคะแนนครบ
+- `endReason`: `'all_finished' | 'timeout' | 'host_ended' | 'host_cancelled'`; ห้องที่จบแล้วมี `remainingSeconds: 0`
 
 | Method | Path | Input | Response / กติกา |
 |---|---|---|---|
 | GET | `/api/competitions/missions` | – | `{ missions: CompetitionMission[] }` |
-| GET | `/api/competitions/current` | – | `{ code: string \| null }` ห้องที่ยังไม่จบของผู้ใช้ |
+| GET | `/api/competitions/current` | – | `{ code: string \| null }` ห้องที่ยังไม่จบของผู้ใช้ (รวมห้องที่ผู้ใช้เป็น host) |
 | POST | `/api/competitions/rooms` | `{ missionIds: number[] (1–20), durationMinutes (5–120), roomName?, maxParticipants? (2–200 \| null) }` | 201 `CompetitionRoomState`; ผู้สร้างเป็น host; (planned) **409 `{ error, code: 'INSUFFICIENT_VARIANTS', missionIds }`** ถ้ามีภารกิจที่มี variant active น้อยกว่า 2 |
-| POST | `/api/competitions/rooms/:code/join` | – | `CompetitionRoomState`; 409 เมื่อเริ่มไปแล้วหรือห้องเต็ม |
+| POST | `/api/competitions/rooms/:code/join` | – | `CompetitionRoomState`; 409 เมื่อเริ่มไปแล้วหรือห้องเต็ม; host เรียกแล้วไม่ถูกเพิ่มเป็นสมาชิก |
 | GET | `/api/competitions/rooms/:code` | – | `CompetitionRoomState` (เฉพาะสมาชิก) |
 | POST | `/api/competitions/rooms/:code/start` | – | host เท่านั้น → `countdown` 4 วินาที → `running`; (planned) 409 `INSUFFICIENT_VARIANTS` เหมือนตอนสร้าง (เผื่อ admin ปิด variant ระหว่างรอ) |
 | POST | `/api/competitions/rooms/:code/bots` | `{ count (1–10), difficulty: 'easy'\|'medium'\|'hard'\|'mixed', displayName?, avatar? }` | host เท่านั้น, ทำได้ใน lobby |
 | DELETE | `/api/competitions/rooms/:code/bots/:botId` | – | host เท่านั้น, ทำได้ใน lobby |
-| POST | `/api/competitions/rooms/:code/cancel` | – | host → ยกเลิกห้อง; คนอื่น → ออกจากห้อง; `{ success: true }` |
-| POST | `/api/competitions/rooms/:code/end` | – | host เท่านั้น, ทำได้ตอน countdown หรือ running |
-| GET | `/api/competitions/rooms/:code/hints?missionId=` | – | `{ hints: [{ id, hintOrder, penalty, hintText \| null, isUnlocked }] }` |
-| POST | `/api/competitions/rooms/:code/hints/:hintId` | – | ต้องเป็น running; `{ id, hintOrder, hintText, penalty, totalHintsUsed, totalPenalty }` |
-| POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ต้องเป็น running; ถูก: `{ success: true, score, awardedScore, penalty, elapsedMs, completed, state }`; ผิด: `{ success: false, message }` (status 200); 409 เมื่อแก้ไปแล้ว ⚠ ใช้ `missions.target_flag` ตัวเดียวกับโหมดฝึก |
+| POST | `/api/competitions/rooms/:code/cancel` | – | host → ยกเลิกห้อง; คนอื่น → ออกจากห้อง; `{ success: true }`; ห้องที่ `finished`/`cancelled` แล้วไม่เปลี่ยนอะไร |
+| POST | `/api/competitions/rooms/:code/end` | – | host เท่านั้น, ทำได้ตอน countdown หรือ running → `status: 'finished'`, `endReason: 'host_ended'` (เดิม `cancelled`/`host_cancelled`); เรียกซ้ำเมื่อจบแล้วได้ 200 พร้อม state เดิม (ผลไม่เปลี่ยน); 409 ใน lobby |
+| GET | `/api/competitions/rooms/:code/leaderboard` | – | `{ leaderboard: CompetitionMember[] }` พร้อม score/rank; host ได้ทุกเวลา, ผู้เล่นได้เมื่อห้อง `finished`/`cancelled` เท่านั้น (นอกนั้น 403) |
+| GET | `/api/competitions/rooms/:code/hints?missionId=` | – | `{ hints: [{ id, hintOrder, penalty, hintText \| null, isUnlocked }] }`; ไม่มี `penalty` สำหรับผู้เล่นระหว่างแข่ง |
+| POST | `/api/competitions/rooms/:code/hints/:hintId` | – | ต้องเป็น running; `{ id, hintOrder, hintText, penalty, totalHintsUsed, totalPenalty }`; ผู้เล่นไม่ได้ `penalty`/`totalPenalty`; 409 ถ้าภารกิจของ hint แก้ไปแล้ว |
+| POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ต้องเป็น running; ถูก: `{ success: true, score, awardedScore, penalty, elapsedMs, completed, state }` (`score/awardedScore/penalty` เฉพาะ host หรือเมื่อห้องจบ); ผิด: `{ success: false, message }` (status 200); 409 เมื่อแก้ไปแล้ว; ตรวจกับ variant ของห้องเท่านั้น ดู 10A.2 |
 | GET | `/api/competitions/rooms/:code/questions` | – | `{ questions: [{ id, question, orderIndex, submittedAnswer, isCorrect, inputType: 'ip'\|'text', answerMask }] }` ⚠ `answerMask` เผยรูปร่างของคำตอบ |
-| POST | `/api/competitions/rooms/:code/answer` | `{ questionId, answer }` | `{ isCorrect }` (เทียบกับข้อความของตัวเลือกที่ถูก) |
-| POST | `/api/competitions/rooms/:code/finish` | – | ต้องตอบถูกครบทุกข้อ → `CompetitionRoomState` |
+| POST | `/api/competitions/rooms/:code/answer` | `{ questionId, answer }` | `{ isCorrect }` (เทียบกับข้อความของตัวเลือกที่ถูก); ไม่เปลี่ยนคะแนน |
+| POST | `/api/competitions/rooms/:code/finish` | – | ต้องตอบถูกครบทุกข้อ → `CompetitionRoomState`; ไม่เปลี่ยนคะแนน |
 | GET | `/api/competitions/profile` | – | (planned, `server/playerProfile.ts`) `{ profile: { displayName, bio, avatar: string\|null }, stats: { completedMissions, competitions, bestRank: number\|null }, history: [{ code, name, endedAt, rank, score, solved, missions, elapsedMs, hintsUsed, participants }] }`; history = เฉพาะห้องที่ `finished` และผู้ใช้ไม่ได้เป็น host/ไม่ได้ออก; ไม่มี flag/คำตอบ |
 | PUT | `/api/competitions/profile` | `{ displayName (1–40 หลัง trim), bio (≤ 200), avatar: data URL png/jpeg/webp base64 (≤ 70000 ตัวอักษร, ตรวจ magic bytes) \| null }` | (planned) `{ profile, user: User & { displayName, avatar } }`; แก้ได้เฉพาะโปรไฟล์ตัวเอง (ฟิลด์อื่นใน body ถูกละเลย); 400 input ผิด; ตาราง `user_profiles` (migration 016) |
 

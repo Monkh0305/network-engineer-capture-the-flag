@@ -6,6 +6,7 @@ import { getStoredLabForMission, sendStoredFile, sendStoredLab } from './adminPa
 import { FlagConfigError } from './flags.ts';
 import { allowFlagSubmission } from './rate-limit.ts';
 import { assignVariant, checkVariantFlag, countActiveVariants, getAssignedVariant, logFlagSubmission, toPublicVariant, userHeldVariant } from './variants.ts';
+import { compareStandings, missionScore } from './competition-scoring.ts';
 
 export const competitionsRouter = Router();
 
@@ -48,9 +49,25 @@ function requireMember(req: Request, code: string) {
   const room = getRoom(code);
   if (!room) return { error: 'Room not found', status: 404 } as const;
   const user = getAuthenticatedUser(req);
-  const member = db.prepare('SELECT * FROM competition_members WHERE room_id=? AND user_id=?').get(room.id, user.id) as any;
-  if (!member) return { error: 'Join this room first', status: 403 } as const;
+  const member = (db.prepare('SELECT * FROM competition_members WHERE room_id=? AND user_id=?').get(room.id, user.id) as any) || null;
+  // The host manages the room without being a participant (no member row).
+  if (!member && room.hostUserId !== user.id) return { error: 'Join this room first', status: 403 } as const;
   return { room, user, member };
+}
+
+// Scores and ranks stay hidden from players until the room has ended; the host always sees them.
+const resultsRevealed = (room: any, isHost: boolean) => isHost || room.status === ROOM_STATUS.FINISHED || room.status === ROOM_STATUS.CANCELLED;
+
+// Ends a running room once it has at least one participant (member who has not left, or bot)
+// and nobody is still active. Disqualified members are stored as finished, so they never block.
+function finishRoomIfAllDone(roomId: number, endedAt: string) {
+  const counts = db.prepare(`SELECT
+    (SELECT COUNT(*) FROM competition_members WHERE room_id=? AND status<>'left') AS members,
+    (SELECT COUNT(*) FROM competition_bots WHERE room_id=?) AS bots,
+    (SELECT COUNT(*) FROM competition_members WHERE room_id=? AND status='active') AS activeMembers,
+    (SELECT COUNT(*) FROM competition_bots WHERE room_id=? AND status='active') AS activeBots`).get(roomId, roomId, roomId, roomId) as any;
+  if (Number(counts.members) + Number(counts.bots) === 0 || Number(counts.activeMembers) + Number(counts.activeBots) > 0) return false;
+  return Number(db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='all_finished' WHERE id=? AND status='running'").run(endedAt, roomId).changes) > 0;
 }
 
 function updateRoomClock(room: any) {
@@ -67,16 +84,14 @@ function updateRoomClock(room: any) {
       if (elapsed >= targetMs) {
         const hintsUsed = bot.id % 3;
         const solvedAt = new Date(Date.parse(room.startedAt) + targetMs).toISOString();
-        const total = Number((db.prepare('SELECT COUNT(*) AS count FROM competition_room_missions WHERE room_id=?').get(room.id) as any).count);
+        const values = db.prepare('SELECT score_value AS scoreValue FROM competition_room_missions WHERE room_id=?').all(room.id) as Array<{ scoreValue: number }>;
+        const botScore = values.reduce((sum, item) => sum + missionScore(Number(item.scoreValue), room.durationSeconds * 1000, targetMs, 0), 0);
         db.prepare("UPDATE competition_bots SET status='finished',finished_at=?,last_solved_at=?,solved_count=?,elapsed_ms=?,score=? WHERE id=?")
-          .run(solvedAt, solvedAt, total, targetMs, Math.max(0, total * 1000 - hintsUsed * 10), bot.id);
+          .run(solvedAt, solvedAt, values.length, targetMs, Math.max(0, botScore - hintsUsed * 10), bot.id);
       }
     }
-    const unfinished = Number((db.prepare("SELECT COUNT(*) AS count FROM competition_members WHERE room_id=? AND status='active'").get(room.id) as any).count)
-      + Number((db.prepare("SELECT COUNT(*) AS count FROM competition_bots WHERE room_id=? AND status='active'").get(room.id) as any).count);
-    if (unfinished === 0) {
-      const now = new Date().toISOString();
-      db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='all_finished' WHERE id=? AND status='running'").run(now, room.id);
+    const now = new Date().toISOString();
+    if (finishRoomIfAllDone(room.id, now)) {
       room.status = 'finished';
       room.endedAt = now;
       room.endReason = 'all_finished';
@@ -84,8 +99,8 @@ function updateRoomClock(room: any) {
   }
   if (room.status === 'running' && room.startedAt && Date.now() >= Date.parse(room.startedAt) + room.durationSeconds * 1000) {
     const finishedAt = new Date(Date.parse(room.startedAt) + room.durationSeconds * 1000).toISOString();
-    db.prepare(`UPDATE competition_members SET finished_at=COALESCE(finished_at,?),elapsed_ms=COALESCE(elapsed_ms,?),
-      score=correct_count*100000 WHERE room_id=? AND finished_at IS NULL`).run(finishedAt, room.durationSeconds * 1000, room.id);
+    db.prepare(`UPDATE competition_members SET finished_at=COALESCE(finished_at,?),elapsed_ms=COALESCE(elapsed_ms,?)
+      WHERE room_id=? AND finished_at IS NULL`).run(finishedAt, room.durationSeconds * 1000, room.id);
     db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='timeout' WHERE id=? AND status='running'").run(finishedAt, room.id);
     room.status = 'finished';
     room.endedAt = finishedAt;
@@ -94,6 +109,7 @@ function updateRoomClock(room: any) {
 }
 
 function remainingSeconds(room: any, nowMs = Date.now()) {
+  if (room.status === ROOM_STATUS.FINISHED || room.status === ROOM_STATUS.CANCELLED) return 0;
   if (!room.startedAt) return room.durationSeconds;
   return Math.max(0, Math.ceil((Date.parse(room.startedAt) + room.durationSeconds * 1000 - nowMs) / 1000));
 }
@@ -109,6 +125,7 @@ competitionClock.unref();
 
 function requireRunning(access: { room: any; member: any }) {
   updateRoomClock(access.room);
+  if (!access.member) return 'The host is not a participant in this competition';
   if (isDisqualified(access.room.id, access.member.user_id)) return 'You have been disqualified from this competition';
   if (access.room.status !== ROOM_STATUS.RUNNING) return 'Competition is not accepting submissions';
   if (!access.room.startedAt) return 'Competition start time is missing';
@@ -125,7 +142,7 @@ export function roomState(req: Request, code: string) {
     mission.scenario_text AS scenarioText,mission.category,mission.difficulty,mission.estimated_minutes AS estimatedMinutes,
     mission.packet_tracer_file AS packetTracerFile,map.order_index AS orderIndex,map.score_value AS scoreValue
     FROM competition_room_missions map JOIN missions mission ON mission.id=map.mission_id
-    WHERE map.room_id=? ORDER BY map.order_index,mission.id`).all(access.room.id);
+    WHERE map.room_id=? ORDER BY map.order_index,mission.id`).all(access.room.id) as any[];
   const members = db.prepare(`SELECT member.user_id AS userId,user.username,member.joined_at AS joinedAt,
     member.finished_at AS finishedAt,member.correct_count AS correctCount,member.hints_used AS hintsUsed,member.is_bot AS isBot,
     member.elapsed_ms AS elapsedMs,member.score,member.status,member.last_solved_at AS lastSolvedAt,
@@ -141,19 +158,26 @@ export function roomState(req: Request, code: string) {
     FROM competition_bots WHERE room_id=?`).all(access.room.id) as any[];
   // Disqualified members are stored as finished (DB status CHECK) and reported as 'disqualified', ranked last.
   for (const member of members) if (Number(member.isDisqualified)) member.status = 'disqualified';
-  const ranked = [...members, ...bots].filter((member) => member.status !== 'left').sort((a, b) =>
-    Number(a.isDisqualified) - Number(b.isDisqualified)
-    || b.score - a.score || b.solvedCount - a.solvedCount
-    || (a.finishedAt ? Date.parse(a.finishedAt) : Number.MAX_SAFE_INTEGER) - (b.finishedAt ? Date.parse(b.finishedAt) : Number.MAX_SAFE_INTEGER)
-    || (a.lastSolvedAt ? Date.parse(a.lastSolvedAt) : Number.MAX_SAFE_INTEGER) - (b.lastSolvedAt ? Date.parse(b.lastSolvedAt) : Number.MAX_SAFE_INTEGER)
-    || Date.parse(a.joinedAt) - Date.parse(b.joinedAt));
+  const standing = (a: any, b: any) => Number(a.isDisqualified) - Number(b.isDisqualified)
+    || compareStandings({ ...a, score: Number(a.score), solvedCount: Number(a.solvedCount) }, { ...b, score: Number(b.score), solvedCount: Number(b.solvedCount) });
+  const byJoin = (a: any, b: any) => Date.parse(a.joinedAt) - Date.parse(b.joinedAt) || a.userId - b.userId;
+  const ranked = [...members, ...bots].filter((member) => member.status !== 'left').sort((a, b) => standing(a, b) || byJoin(a, b));
+  // Equal standings share a rank.
+  const withRanks = ranked.map((member, index) => ({ ...member, rank: index + 1, isCurrentUser: !member.isBot && member.userId === access.user.id }));
+  withRanks.forEach((member, index) => { if (index > 0 && standing(ranked[index - 1], ranked[index]) === 0) member.rank = withRanks[index - 1].rank; });
+  const isHost = access.room.hostUserId === access.user.id;
+  const revealed = resultsRevealed(access.room, isHost);
+  const solvedMissionIds = (db.prepare('SELECT mission_id AS missionId FROM competition_mission_solves WHERE room_id=? AND user_id=? ORDER BY solved_at,mission_id')
+    .all(access.room.id, access.user.id) as Array<{ missionId: number }>).map((row) => Number(row.missionId));
   const serverNow = Date.now();
   return {
     room: { ...access.room, remainingSeconds: remainingSeconds(access.room, serverNow) },
-    missions,
-    members: ranked.map((member, index) => ({ ...member, rank: index + 1, isCurrentUser: !member.isBot && member.userId === access.user.id })),
-    isHost: access.room.hostUserId === access.user.id,
+    missions: revealed ? missions : missions.map(({ scoreValue: _scoreValue, ...mission }) => mission),
+    // While hidden, list in join order so the order does not leak the standings.
+    members: revealed ? withRanks : [...withRanks].sort(byJoin).map(({ score: _score, rank: _rank, ...member }) => member),
+    isHost,
     serverTime: new Date(serverNow).toISOString(),
+    solvedMissionIds,
   };
 }
 
@@ -167,9 +191,9 @@ competitionsRouter.get('/missions', (_req, res) => {
 
 competitionsRouter.get('/current', (req, res) => {
   const user = getAuthenticatedUser(req);
-  const row = db.prepare(`SELECT room.code FROM competition_members member JOIN competition_rooms room ON room.id=member.room_id
-    WHERE member.user_id=? AND room.status IN ('waiting','lobby','countdown','running') AND member.status<>'left'
-    ORDER BY room.created_at DESC LIMIT 1`).get(user.id) as { code: string } | undefined;
+  const row = db.prepare(`SELECT room.code FROM competition_rooms room LEFT JOIN competition_members member ON member.room_id=room.id AND member.user_id=?
+    WHERE room.status IN ('waiting','lobby','countdown','running') AND (room.host_user_id=? OR (member.user_id IS NOT NULL AND member.status<>'left'))
+    ORDER BY room.created_at DESC LIMIT 1`).get(user.id, user.id) as { code: string } | undefined;
   res.json({ code: row?.code ?? null });
 });
 
@@ -194,7 +218,6 @@ competitionsRouter.post('/rooms', (req, res) => {
   const result = db.prepare(`INSERT INTO competition_rooms(code,mission_id,host_user_id,status,duration_seconds,room_name,max_participants,created_at)
     VALUES(?,?,?,'lobby',?,?,?,?)`).run(code, missionId, user.id, Math.round(durationMinutes * 60), roomName, maxParticipants, now);
   const id = Number(result.lastInsertRowid);
-  db.prepare('INSERT INTO competition_members(room_id,user_id,joined_at) VALUES(?,?,?)').run(id, user.id, now);
   const insertMission = db.prepare('INSERT INTO competition_room_missions(room_id,mission_id,order_index,score_value) VALUES(?,?,?,1000)');
   missionIds.forEach((selectedId, index) => insertMission.run(id, selectedId, index + 1));
   const questions = db.prepare(`SELECT id FROM questions ORDER BY CASE WHEN mission_id=? THEN 0 ELSE 1 END,mission_id,id LIMIT 10`).all(missionId) as Array<{ id: number }>;
@@ -208,6 +231,7 @@ competitionsRouter.post('/rooms/:code/join', (req, res) => {
   if (!room) return res.status(404).json({ error: 'Room not found' });
   if (!waitingStatuses.has(room.status)) return res.status(409).json({ error: 'This competition has already started' });
   const user = getAuthenticatedUser(req);
+  if (room.hostUserId === user.id) return res.json(roomState(req, room.code));
   const existing = db.prepare('SELECT status FROM competition_members WHERE room_id=? AND user_id=?').get(room.id, user.id) as { status: string } | undefined;
   const memberCount = Number((db.prepare("SELECT COUNT(*) AS count FROM competition_members WHERE room_id=? AND status<>'left'").get(room.id) as any).count);
   if (!existing && room.maxParticipants !== null && memberCount >= room.maxParticipants) return res.status(409).json({ error: 'This competition room is full' });
@@ -220,6 +244,14 @@ competitionsRouter.get('/rooms/:code', (req, res) => {
   const state = roomState(req, req.params.code);
   if ('error' in state) return res.status(state.status).json({ error: state.error });
   res.json(state);
+});
+
+competitionsRouter.get('/rooms/:code/leaderboard', (req, res) => {
+  const state = roomState(req, req.params.code);
+  if ('error' in state) return res.status(state.status).json({ error: state.error });
+  if (!('members' in state)) return res.status(500).json({ error: 'Unable to load the leaderboard' });
+  if (!resultsRevealed(state.room, state.isHost)) return res.status(403).json({ error: 'The leaderboard is available when the competition ends' });
+  res.json({ leaderboard: state.members });
 });
 
 competitionsRouter.post('/rooms/:code/start', (req, res) => {
@@ -272,6 +304,8 @@ competitionsRouter.post('/rooms/:code/cancel', (req, res) => {
     const now = new Date().toISOString();
     db.prepare("UPDATE competition_rooms SET status='cancelled',ended_at=?,ended_by=?,end_reason='host_cancelled' WHERE id=? AND status NOT IN ('finished','cancelled')")
       .run(now, access.user.id, access.room.id);
+  } else if ([ROOM_STATUS.FINISHED, ROOM_STATUS.CANCELLED].includes(access.room.status)) {
+    // Results are final; leaving an ended room must not change the standings.
   } else if (waitingStatuses.has(access.room.status)) {
     db.prepare("UPDATE competition_members SET status='left' WHERE room_id=? AND user_id=?").run(access.room.id, access.user.id);
   } else {
@@ -289,8 +323,9 @@ competitionsRouter.get('/rooms/:code/hints', (req, res) => {
     CASE WHEN usage.hint_id IS NULL THEN NULL ELSE hint.hint_text END AS hintText,
     CASE WHEN usage.hint_id IS NULL THEN 0 ELSE 1 END AS isUnlocked
     FROM hints hint LEFT JOIN competition_hint_usage usage ON usage.hint_id=hint.id AND usage.room_id=? AND usage.user_id=?
-    WHERE hint.mission_id=? ORDER BY hint.hint_order`).all(access.room.id, access.user.id, missionId);
-  res.json({ hints });
+    WHERE hint.mission_id=? ORDER BY hint.hint_order`).all(access.room.id, access.user.id, missionId) as any[];
+  const revealed = resultsRevealed(access.room, access.room.hostUserId === access.user.id);
+  res.json({ hints: revealed ? hints : hints.map(({ penalty: _penalty, ...hint }) => hint) });
 });
 
 competitionsRouter.post('/rooms/:code/hints/:hintId', (req, res) => {
@@ -303,12 +338,18 @@ competitionsRouter.post('/rooms/:code/hints/:hintId', (req, res) => {
     FROM hints hint JOIN competition_room_missions map ON map.mission_id=hint.mission_id
     WHERE hint.id=? AND map.room_id=?`).get(hintId, access.room.id) as any;
   if (!hint) return res.status(404).json({ error: 'Hint not found' });
+  const hintMission = db.prepare('SELECT mission_id AS missionId FROM hints WHERE id=?').get(hintId) as any;
+  if (db.prepare('SELECT 1 FROM competition_mission_solves WHERE room_id=? AND user_id=? AND mission_id=?').get(access.room.id, access.user.id, hintMission.missionId)) {
+    return res.status(409).json({ error: 'This challenge has already been solved' });
+  }
   db.prepare('INSERT OR IGNORE INTO competition_hint_usage(room_id,user_id,hint_id,used_at) VALUES(?,?,?,?)')
     .run(access.room.id, access.user.id, hintId, new Date().toISOString());
   const usage = db.prepare(`SELECT COUNT(*) AS count,COALESCE(SUM(hint.xp_penalty),0) AS penalty FROM competition_hint_usage usage
     JOIN hints hint ON hint.id=usage.hint_id WHERE usage.room_id=? AND usage.user_id=?`).get(access.room.id, access.user.id) as any;
   db.prepare('UPDATE competition_members SET hints_used=? WHERE room_id=? AND user_id=?').run(usage.count, access.room.id, access.user.id);
-  res.json({ ...hint, totalHintsUsed: usage.count, totalPenalty: usage.penalty });
+  if (resultsRevealed(access.room, access.room.hostUserId === access.user.id)) return res.json({ ...hint, totalHintsUsed: Number(usage.count), totalPenalty: Number(usage.penalty) });
+  const { penalty: _penalty, ...publicHint } = hint;
+  res.json({ ...publicHint, totalHintsUsed: Number(usage.count) });
 });
 
 competitionsRouter.post('/rooms/:code/flag', (req, res) => {
@@ -357,18 +398,18 @@ function submitRoomFlag(req: Request, res: import('express').Response) {
       VALUES(?,?,?,?,?,?,'other_variant_flag',?)`).run(access.room.id, access.user.id, missionId, assigned.id, check.matchedVariantId, submissionId, now);
     db.prepare("UPDATE competition_members SET status='finished',finished_at=COALESCE(finished_at,?) WHERE room_id=? AND user_id=?").run(now, access.room.id, access.user.id);
     logActivity(access.user.id, 'COMPETITION_DISQUALIFIED', 'competition_room', access.room.id, { missionId, assignedVariantId: Number(assigned.id), submittedVariantId: check.matchedVariantId });
-    const remaining = (db.prepare("SELECT COUNT(*) AS count FROM competition_members WHERE room_id=? AND status='active'").get(access.room.id) as any).count;
-    if (Number(remaining) === 0) db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='all_finished' WHERE id=? AND status='running'").run(now, access.room.id);
+    finishRoomIfAllDone(access.room.id, now);
     return res.status(403).json({ error: COMPETITION_DISQUALIFIED, disqualified: true });
   }
   if (result !== 'correct') return res.json({ success: false, message: incorrectMessage });
   const alreadySolved = db.prepare('SELECT 1 FROM competition_mission_solves WHERE room_id=? AND user_id=? AND mission_id=?').get(access.room.id, access.user.id, missionId);
   if (alreadySolved) return res.status(409).json({ error: 'This challenge has already been solved' });
-  const penalty = (db.prepare(`SELECT COALESCE(SUM(hint.xp_penalty),0) AS value FROM competition_hint_usage usage
-    JOIN hints hint ON hint.id=usage.hint_id WHERE usage.room_id=? AND usage.user_id=? AND hint.mission_id=?`).get(access.room.id, access.user.id, missionId) as any).value;
-  const hintsUsed = (db.prepare('SELECT COUNT(*) AS count FROM competition_hint_usage WHERE room_id=? AND user_id=?').get(access.room.id, access.user.id) as any).count;
+  const penalty = Number((db.prepare(`SELECT COALESCE(SUM(hint.xp_penalty),0) AS value FROM competition_hint_usage usage
+    JOIN hints hint ON hint.id=usage.hint_id WHERE usage.room_id=? AND usage.user_id=? AND hint.mission_id=?`).get(access.room.id, access.user.id, missionId) as any).value);
+  const hintsUsed = Number((db.prepare('SELECT COUNT(*) AS count FROM competition_hint_usage WHERE room_id=? AND user_id=?').get(access.room.id, access.user.id) as any).count);
   const elapsedMs = Math.min(access.room.durationSeconds * 1000, Math.max(0, Date.now() - Date.parse(access.room.startedAt)));
-  const awardedScore = Math.max(0, Number(mission.scoreValue) - penalty);
+  // Client-sent score/elapsed values are ignored; the room clock decides the time bonus.
+  const awardedScore = missionScore(Number(mission.scoreValue), access.room.durationSeconds * 1000, elapsedMs, penalty);
   const solvedAt = new Date().toISOString();
   db.prepare('INSERT INTO competition_mission_solves(room_id,user_id,mission_id,solved_at,awarded_score) VALUES(?,?,?,?,?)')
     .run(access.room.id, access.user.id, missionId, solvedAt, awardedScore);
@@ -378,15 +419,24 @@ function submitRoomFlag(req: Request, res: import('express').Response) {
   const completed = Number(progress.solvedCount) === totalChallenges;
   db.prepare(`UPDATE competition_members SET status=?,finished_at=?,last_solved_at=?,correct_count=?,hints_used=?,elapsed_ms=?,score=?
     WHERE room_id=? AND user_id=?`).run(completed ? 'finished' : 'active', completed ? solvedAt : null, solvedAt,
-      progress.solvedCount, hintsUsed, completed ? elapsedMs : null, progress.score, access.room.id, access.user.id);
-  const unfinished = (db.prepare("SELECT COUNT(*) AS count FROM competition_members WHERE room_id=? AND status='active'").get(access.room.id) as any).count;
-  if (unfinished === 0) db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='all_finished' WHERE id=? AND status='running'").run(solvedAt, access.room.id);
-  res.json({ success: true, score: progress.score, awardedScore, penalty, elapsedMs: completed ? elapsedMs : null, completed, state: roomState(req, access.room.code) });
+      Number(progress.solvedCount), hintsUsed, completed ? elapsedMs : null, Number(progress.score), access.room.id, access.user.id);
+  finishRoomIfAllDone(access.room.id, solvedAt);
+  const state = roomState(req, access.room.code) as any;
+  const scores = resultsRevealed(state.room, state.isHost) ? { score: Number(progress.score), awardedScore, penalty } : {};
+  res.json({ success: true, ...scores, elapsedMs: completed ? elapsedMs : null, completed, state });
 }
 
-function requireRoomMissionForVariant(req: Request, res: import('express').Response) {
+function requireRoomMissionForVariant(req: Request, res: import('express').Response, enrollHost = false) {
   const access = requireMember(req, String(req.params.code));
   if ('error' in access) { res.status(access.status).json({ error: access.error }); return null; }
+  if (enrollHost && !access.member) {
+    // Opening a challenge through the API makes the host a competitor (previous behaviour).
+    updateRoomClock(access.room);
+    if (access.room.status === ROOM_STATUS.RUNNING) {
+      db.prepare('INSERT OR IGNORE INTO competition_members(room_id,user_id,joined_at) VALUES(?,?,?)').run(access.room.id, access.user.id, new Date().toISOString());
+      access.member = db.prepare('SELECT * FROM competition_members WHERE room_id=? AND user_id=?').get(access.room.id, access.user.id) as any;
+    }
+  }
   if (isDisqualified(access.room.id, access.user.id)) { res.status(403).json({ error: COMPETITION_DISQUALIFIED, disqualified: true }); return null; }
   const unavailable = requireRunning(access);
   if (unavailable) { res.status(409).json({ error: unavailable }); return null; }
@@ -400,7 +450,7 @@ function requireRoomMissionForVariant(req: Request, res: import('express').Respo
 // Per (user, mission, room) variant; public fields only.
 competitionsRouter.get('/rooms/:code/missions/:missionId/variant', (req, res) => {
   try {
-    const context = requireRoomMissionForVariant(req, res);
+    const context = requireRoomMissionForVariant(req, res, true);
     if (!context) return;
     res.json({ variant: toPublicVariant(assignVariant(context.access.user.id, context.missionId, context.access.room.id)) });
   } catch (err: any) {
@@ -431,9 +481,12 @@ competitionsRouter.post('/rooms/:code/end', (req, res) => {
   const access = requireMember(req, req.params.code);
   if ('error' in access) return res.status(access.status).json({ error: access.error });
   if (access.room.hostUserId !== access.user.id) return res.status(403).json({ error: 'Only the host can end the competition' });
+  updateRoomClock(access.room);
+  // Ending again returns the frozen final state unchanged.
+  if ([ROOM_STATUS.FINISHED, ROOM_STATUS.CANCELLED].includes(access.room.status)) return res.json(roomState(req, access.room.code));
   if (![ROOM_STATUS.COUNTDOWN, ROOM_STATUS.RUNNING].includes(access.room.status)) return res.status(409).json({ error: 'Competition is not running' });
   const now = new Date().toISOString();
-  db.prepare("UPDATE competition_rooms SET status='cancelled',ended_at=?,ended_by=?,end_reason='host_cancelled' WHERE id=? AND status IN ('countdown','running')")
+  db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,ended_by=?,end_reason='host_ended' WHERE id=? AND status IN ('countdown','running')")
     .run(now, access.user.id, access.room.id);
   res.json(roomState(req, access.room.code));
 });
@@ -474,9 +527,7 @@ competitionsRouter.post('/rooms/:code/answer', (req, res) => {
   db.prepare(`INSERT INTO competition_answers(room_id,user_id,question_id,answer,is_correct,answered_at) VALUES(?,?,?,?,?,?)
     ON CONFLICT(room_id,user_id,question_id) DO UPDATE SET answer=excluded.answer,is_correct=excluded.is_correct,answered_at=excluded.answered_at`)
     .run(access.room.id, access.user.id, questionId, answer, isCorrect, new Date().toISOString());
-  const correct = (db.prepare('SELECT COUNT(*) AS count FROM competition_answers WHERE room_id=? AND user_id=? AND is_correct=1').get(access.room.id, access.user.id) as any).count;
-  db.prepare('UPDATE competition_members SET correct_count=?,score=? WHERE room_id=? AND user_id=?')
-    .run(correct, correct * 100000, access.room.id, access.user.id);
+  // Question answers never change the mission-based score.
   res.json({ isCorrect: Boolean(isCorrect) });
 });
 
@@ -485,15 +536,14 @@ competitionsRouter.post('/rooms/:code/finish', (req, res) => {
   if ('error' in access) return res.status(access.status).json({ error: access.error });
   const unavailable = requireRunning(access);
   if (unavailable) return res.status(409).json({ error: unavailable });
-  const correct = (db.prepare('SELECT COUNT(*) AS count FROM competition_answers WHERE room_id=? AND user_id=? AND is_correct=1').get(access.room.id, access.user.id) as any).count;
-  const required = (db.prepare('SELECT COUNT(*) AS count FROM competition_room_questions WHERE room_id=?').get(access.room.id) as any).count;
+  const correct = Number((db.prepare('SELECT COUNT(*) AS count FROM competition_answers WHERE room_id=? AND user_id=? AND is_correct=1').get(access.room.id, access.user.id) as any).count);
+  const required = Number((db.prepare('SELECT COUNT(*) AS count FROM competition_room_questions WHERE room_id=?').get(access.room.id) as any).count);
   if (required === 0 || correct < required) return res.status(409).json({ error: 'Complete every competition question before finishing' });
   const elapsedMs = Math.min(access.room.durationSeconds * 1000, Math.max(0, Date.now() - Date.parse(access.room.startedAt)));
-  const score = correct * 100000 + Math.max(0, access.room.durationSeconds * 1000 - elapsedMs);
   const finishedAt = new Date().toISOString();
-  db.prepare("UPDATE competition_members SET status='finished',finished_at=COALESCE(finished_at,?),last_solved_at=?,correct_count=?,elapsed_ms=?,score=? WHERE room_id=? AND user_id=?")
-    .run(finishedAt, finishedAt, correct, elapsedMs, score, access.room.id, access.user.id);
-  const unfinished = (db.prepare("SELECT COUNT(*) AS count FROM competition_members WHERE room_id=? AND status='active'").get(access.room.id) as any).count;
-  if (unfinished === 0) db.prepare("UPDATE competition_rooms SET status='finished',ended_at=?,end_reason='all_finished' WHERE id=? AND status='running'").run(finishedAt, access.room.id);
+  // Finishing early keeps the score earned from solved missions.
+  db.prepare("UPDATE competition_members SET status='finished',finished_at=COALESCE(finished_at,?),elapsed_ms=? WHERE room_id=? AND user_id=?")
+    .run(finishedAt, elapsedMs, access.room.id, access.user.id);
+  finishRoomIfAllDone(access.room.id, finishedAt);
   res.json(roomState(req, access.room.code));
 });

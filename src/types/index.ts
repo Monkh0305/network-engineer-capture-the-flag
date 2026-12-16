@@ -504,8 +504,10 @@ export interface CompetitionMember {
   correctCount: number;
   hintsUsed: number;
   elapsedMs: number | null;
-  score: number;
-  rank: number;
+  /** Hidden from players until the room has ended (the host always receives it). */
+  score?: number;
+  /** Hidden from players until the room has ended; equal standings share a rank. */
+  rank?: number;
   isCurrentUser: boolean;
   isBot: number;
   status: 'active' | 'finished' | 'left';
@@ -533,7 +535,7 @@ export interface CompetitionRoomState {
     startedAt: string | null;
     endedAt: string | null;
     endedBy: number | null;
-    endReason: 'all_finished' | 'timeout' | 'host_cancelled' | null;
+    endReason: 'all_finished' | 'timeout' | 'host_ended' | 'host_cancelled' | null;
     roomName: string | null;
     maxParticipants: number | null;
     remainingSeconds: number;
@@ -543,12 +545,15 @@ export interface CompetitionRoomState {
   members: CompetitionMember[];
   isHost: boolean;
   serverTime: string;
+  /** Missions the caller has already solved in this room. */
+  solvedMissionIds?: number[];
 }
 
 export interface CompetitionHint {
   id: number;
   hintOrder: number;
-  penalty: number;
+  /** Hidden from players while the room is running. */
+  penalty?: number;
   hintText: string | null;
   isUnlocked: number;
 }

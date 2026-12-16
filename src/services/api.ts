@@ -487,7 +487,7 @@ export const api = {
   async getCompetitionHints(code: string, missionId?: number): Promise<{ hints: CompetitionHint[] }> {
     return request(`/api/competitions/rooms/${encodeURIComponent(code)}/hints${missionId ? `?missionId=${missionId}` : ''}`);
   },
-  async unlockCompetitionHint(code: string, hintId: number): Promise<{ hintText: string; penalty: number; totalPenalty: number }> {
+  async unlockCompetitionHint(code: string, hintId: number): Promise<{ hintText: string; penalty?: number; totalPenalty?: number }> {
     return request(`/api/competitions/rooms/${encodeURIComponent(code)}/hints/${hintId}`, { method: 'POST' });
   },
   async submitCompetitionFlag(code: string, missionId: number, flag: string): Promise<{ success: boolean; message?: string; score?: number; awardedScore?: number; penalty?: number; elapsedMs?: number | null; completed?: boolean; state?: CompetitionRoomState }> {
