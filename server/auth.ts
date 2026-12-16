@@ -1,6 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { db } from './db.ts';
 import { createSessionToken, hashSessionToken } from './security.ts';
+import { recordDailyActivity } from './streak.ts';
 
 export type UserRole = 'user' | 'admin';
 
@@ -84,17 +85,24 @@ export function destroySession(req: Request, res: Response): void {
 }
 
 export function getSessionUserFromRequest(req: Request): AuthenticatedUser | null {
+  const session = readSessionUser(req);
+  if (!session) return null;
+  const { last_active_date: _lastActiveDate, ...user } = session;
+  return user;
+}
+
+function readSessionUser(req: Request): (AuthenticatedUser & { last_active_date: string | null }) | null {
   const token = readCookie(req, SESSION_COOKIE);
   if (!token) return null;
 
   const session = db.prepare(`
     SELECT
       u.id, u.username, u.email, u.level, u.xp, u.coins, u.streak,
-      u.role, u.is_active, u.last_activity, u.created_at, s.expires_at
+      u.role, u.is_active, u.last_activity, u.created_at, u.last_active_date, s.expires_at
     FROM auth_sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ?
-  `).get(hashSessionToken(token)) as unknown as (AuthenticatedUser & { expires_at: string }) | undefined;
+  `).get(hashSessionToken(token)) as unknown as (AuthenticatedUser & { last_active_date: string | null; expires_at: string }) | undefined;
 
   if (!session) return null;
   if (session.is_active !== 1 || Date.parse(session.expires_at) <= Date.now()) {
@@ -107,12 +115,18 @@ export function getSessionUserFromRequest(req: Request): AuthenticatedUser | nul
 }
 
 export const requireAuth: RequestHandler = (req: Request, res: Response, next: NextFunction) => {
-  const user = getSessionUserFromRequest(req);
-  if (!user) {
+  const session = readSessionUser(req);
+  if (!session) {
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
 
+  try {
+    recordDailyActivity(session);
+  } catch (err) {
+    console.error('streak update failed', err);
+  }
+  const { last_active_date: _lastActiveDate, ...user } = session;
   const lastActivity = new Date().toISOString();
   db.prepare('UPDATE users SET last_activity = ? WHERE id = ?').run(lastActivity, user.id);
   user.last_activity = lastActivity;

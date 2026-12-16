@@ -625,3 +625,9 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   updated_at TEXT NOT NULL
 );
 ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
+
+-- 017_user_activity_streak --------------------------------------------------
+-- Bangkok (UTC+7) calendar date YYYY-MM-DD of the last counted learner activity
+-- (server/streak.ts). New users are inserted with streak 0 by the app; existing
+-- users keep their streak and stale streaks reset lazily on next activity.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_date TEXT;

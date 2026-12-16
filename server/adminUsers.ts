@@ -301,7 +301,7 @@ adminUsersRouter.post('/:id/progress/reset', (req, res) => {
       SELECT ?, id, CASE WHEN order_index = 1 THEN 'unlocked' ELSE 'locked' END, 0, 0, NULL
       FROM missions
     `).run(userId);
-    db.prepare('UPDATE users SET level = 1, xp = 0, coins = 100, streak = 1 WHERE id = ?').run(userId);
+    db.prepare('UPDATE users SET level = 1, xp = 0, coins = 100, streak = 0, last_active_date = NULL WHERE id = ?').run(userId);
     db.exec('COMMIT');
     logActivity(userId, 'PROGRESS_RESET', 'user', userId, { resetBy: admin.id });
     logActivity(admin.id, 'ADMIN_USER_UPDATED', 'user', userId, { action: 'progress_reset' });

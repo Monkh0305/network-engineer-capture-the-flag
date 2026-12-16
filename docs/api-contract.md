@@ -49,6 +49,13 @@
 
 `User` = `{ id, username, email, role, is_active, last_activity, level, xp, coins, streak, created_at }`
 
+**`streak` (วันต่อเนื่อง, migration 017):**
+- ผู้ใช้ใหม่เริ่มที่ `0` (response ของ register ยังเป็น 0 จนกว่าจะมี request แรกที่ผ่าน `requireAuth`; การ sign-in ด้วย OAuth นับเป็นกิจกรรม จึงได้ 1 ทันที)
+- "วันที่มีกิจกรรม" = วันที่มี request ที่ผ่าน `requireAuth` (รวม `/api/auth/me`, `/api/progress`) หรือ login/OAuth สำเร็จ นับตามปฏิทิน **Asia/Bangkok (UTC+7)**
+- อัปเดตได้ไม่เกินวันละครั้ง (คอลัมน์ภายใน `users.last_active_date` = `YYYY-MM-DD` ไม่ส่งไป client): วันเดียวกัน = ไม่เปลี่ยน, วันถัดไป = +1, ห่าง ≥ 2 วัน = กลับเป็น 1, ค่า 0 (ใหม่/ถูก reset) = 1
+- ผู้ใช้เก่าที่ยังไม่มี `last_active_date` ใช้วันของ `last_activity` แทนในครั้งแรก
+- ค่า streak ของผู้ใช้ที่ไม่ได้เข้าใช้จะถูก reset แบบ lazy ตอนมีกิจกรรมครั้งถัดไป (leaderboard จึงอาจแสดงค่าเก่าของคนที่หายไป)
+
 ## 3. Learning progress / activity (`server/api.ts`)
 
 | Method | Path | Auth | Input | Response |
@@ -70,7 +77,7 @@
 | POST | `/api/missions/:id/answer` | user | `{ questionId, selectedAnswer: 'A'..'D' }` | `{ isCorrect, rootCause, explanation, selectedAnswer }` ⚠ ตอบใหม่ได้ไม่จำกัด |
 | POST | `/api/missions/:id/hint` | user | `{ hintId }` | `{ hintId, hintOrder, hintText, xpPenalty }`; log `HINT_USED` |
 | POST | `/api/missions/:id/complete` | user | `{ submittedFlag }` | สำเร็จ: `{ success: true, message, flag, xpEarned, coinsEarned, penalty, user, nextMissionId }`; 403 เมื่อยังตอบคำถามไม่ครบ; 400 เมื่อ flag ผิด (`{ success:false, error }`); XP = `max(30, xp_reward − hint penalty)` ให้ครั้งแรกครั้งเดียว ⚠ คืน `flag` ใน response ⚠ ไม่ตรวจ `locked` ⚠ ไม่มี transaction และไม่มี rate limit |
-| GET | `/api/progress` | user | – | `{ user, stats: { level, totalXp, completedMissions, totalMissions, flagsCaptured, currentStreak }, continueMission, categories[], recommendedMissions[] }` |
+| GET | `/api/progress` | user | – | `{ user, stats: { level, totalXp, completedMissions, totalMissions, flagsCaptured, currentStreak (= `user.streak`, ไม่ fallback เป็น 1) }, continueMission, categories[], recommendedMissions[] }` |
 | GET | `/api/learning-paths` | user | – | `{ paths: UserLearningPath[] }` (stages + missions + `prerequisiteMet`) |
 | GET | `/api/achievements` | user | – | `{ achievements: (Achievement & { is_unlocked, unlocked_at })[] }` |
 | GET | `/api/leaderboard` | user | – | `{ leaderboard: [{ rank, id, username, level, xp, flags, completedMissions, isCurrentUser }] }` ⚠ รวม admin และไม่ limit |
@@ -152,7 +159,7 @@
 | PATCH | `/:id/role` | `{ role: 'user'\|'admin' }` | `{ user }` |
 | PATCH | `/:id/xp` | `{ xp: number }` | `{ user }` |
 | POST | `/:id/password-reset` | – | `{ resetUrl, expiresAt }` |
-| POST | `/:id/progress/reset` | – | `{ success, user }` |
+| POST | `/:id/progress/reset` | – | `{ success, user }`; ตั้ง `streak = 0` และล้าง `last_active_date` |
 
 ### 9.3 Missions (`server/adminMissions.ts` → `/api/admin/missions`)
 | Method | Path | Input | Response |
@@ -325,3 +332,4 @@
 | 2026-12-16 | (planned) security fixes: room variant เลี่ยงตัวที่เคยได้, flag ของ variant ที่เคยได้เอง = ผิดไม่ตัดสิทธิ์, admin ยกเลิกการตัดสิทธิ์, ห้องแข่งต้องมี variant ≥ 2 ต่อภารกิจ และไม่รับ `target_flag`, 503 เมื่อไม่มี pepper ใน production; module test: post-test ครั้งแรกเป็นคะแนน, ต้องทำ pre-test + เรียนจบก่อน (รวม GET), `GET /api/assessment/modules/status`, rate limit; progress รับบท 01–17 | backend-dev |
 | 2026-12-16 | (planned) ยกเลิกการตัดสิทธิ์: เปิดห้องที่จบแบบ `all_finished` กลับเป็น `running` ถ้ายังไม่หมดเวลา, response เพิ่ม `roomReopened` | backend-dev |
 | 2026-12-16 | mount `learningLabsRouter` (`/api/learning/labs`, PUT เฉพาะ admin) และ `playerProfileRouter` (`/api/competitions/profile`); migration 015 `learning_module_labs`, 016 `user_profiles` | db-auth-engineer |
+| 2026-12-16 | streak จริงรายวัน (Asia/Bangkok): ผู้ใช้ใหม่ 0, admin reset = 0, migration 017 `users.last_active_date` | db-auth-engineer |

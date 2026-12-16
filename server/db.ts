@@ -517,6 +517,17 @@ function migrateUserProfilesSchema() {
   `).run(new Date().toISOString());
 }
 
+// 017: real daily streak (server/streak.ts). Bangkok calendar date (YYYY-MM-DD) of the
+// last counted activity. Existing users keep their streak; stale ones reset on next activity.
+function migrateUserActivityStreakSchema() {
+  const userColumns = db.prepare('PRAGMA table_info(users)').all() as unknown as TableColumn[];
+  if (!userColumns.some((column) => column.name === 'last_active_date')) db.exec('ALTER TABLE users ADD COLUMN last_active_date TEXT');
+  db.prepare(`
+    INSERT OR IGNORE INTO schema_migrations (id, applied_at)
+    VALUES ('017_user_activity_streak', ?)
+  `).run(new Date().toISOString());
+}
+
 function migrateAuthenticationSchema() {
   const userColumns = db.prepare('PRAGMA table_info(users)').all() as unknown as TableColumn[];
   const hasColumn = (name: string) => userColumns.some((column) => column.name === name);
@@ -821,6 +832,7 @@ export function initDatabase() {
   migrateModulePretestUniqueSchema();
   migrateLearningModuleLabsSchema();
   migrateUserProfilesSchema();
+  migrateUserActivityStreakSchema();
 
   // Seed default missions if empty
   const missionCount = db.prepare('SELECT COUNT(*) as count FROM missions').get() as { count: number };

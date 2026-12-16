@@ -10,6 +10,7 @@ import {
   setSessionCookie,
 } from './auth.ts';
 import { createSessionToken, hashPassword, hashSessionToken, verifyPassword } from './security.ts';
+import { recordDailyActivity, type StreakUser } from './streak.ts';
 import { closeStaleLearningSessions, endOpenLearningSession, logActivity } from './activity.ts';
 import { adminUsersRouter } from './adminUsers.ts';
 import { adminMissionsRouter } from './adminMissions.ts';
@@ -119,7 +120,7 @@ apiRouter.post('/api/auth/register', async (req, res) => {
 
     const insertUser = db.prepare(`
       INSERT INTO users (username, email, password_hash, supabase_user_id, level, xp, coins, streak, created_at)
-      VALUES (?, ?, ?, ?, 1, 0, 100, 1, ?)
+      VALUES (?, ?, ?, ?, 1, 0, 100, 0, ?)
     `);
     const result = insertUser.run(normalizedUsername, normalizedEmail, hashPassword(password), createdSupabaseUserId, new Date().toISOString());
     const userId = Number(result.lastInsertRowid);
@@ -191,6 +192,7 @@ apiRouter.post('/api/auth/login', async (req, res) => {
     }
 
     delete user.password_hash;
+    user.streak = recordDailyActivity(db.prepare('SELECT id, streak, last_active_date, last_activity FROM users WHERE id = ?').get(user.id) as unknown as StreakUser);
     const lastActivity = new Date().toISOString();
     db.prepare('UPDATE users SET last_activity = ? WHERE id = ?').run(lastActivity, user.id);
     user.last_activity = lastActivity;
@@ -240,7 +242,7 @@ apiRouter.post('/api/auth/oauth/supabase', async (req, res) => {
       const username = uniqueGoogleUsername(email);
       const result = db.prepare(`
         INSERT INTO users (username, email, password_hash, supabase_user_id, level, xp, coins, streak, created_at)
-        VALUES (?, ?, ?, ?, 1, 0, 100, 1, ?)
+        VALUES (?, ?, ?, ?, 1, 0, 100, 0, ?)
       `).run(username, email, hashPassword(createSessionToken()), supabaseUser.id, now);
       const userId = Number(result.lastInsertRowid);
 
@@ -262,6 +264,7 @@ apiRouter.post('/api/auth/oauth/supabase', async (req, res) => {
 
     if (user.is_active !== 1) return res.status(403).json({ error: 'This account is disabled' });
 
+    user.streak = recordDailyActivity(db.prepare('SELECT id, streak, last_active_date, last_activity FROM users WHERE id = ?').get(user.id) as unknown as StreakUser);
     const lastActivity = new Date().toISOString();
     db.prepare('UPDATE users SET last_activity = ? WHERE id = ?').run(lastActivity, user.id);
     user.last_activity = lastActivity;
@@ -1218,7 +1221,7 @@ apiRouter.get('/api/progress', (req, res) => {
         completedMissions: completedCount.count,
         totalMissions: totalMissions.count,
         flagsCaptured: completedCount.count,
-        currentStreak: user?.streak || 1
+        currentStreak: user?.streak ?? 0
       },
       continueMission: continueMission ? {
         ...continueMission,

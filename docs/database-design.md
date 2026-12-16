@@ -25,6 +25,7 @@ erDiagram
         integer xp
         integer coins
         integer streak
+        text last_active_date
         text created_at
     }
 
