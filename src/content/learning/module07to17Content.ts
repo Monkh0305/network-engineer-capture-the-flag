@@ -80,18 +80,19 @@ export const module07to17Sources:Record<string,LearningSource[]>={
  '17':[pdf('ENCOR_Chapter_12.pdf'),rfc(4271,'A Border Gateway Protocol 4 (BGP-4)'),rfc(1997,'BGP Communities Attribute'),rfc(6996,'Autonomous System (AS) Reservation for Private Use'),rfc(5737,'IPv4 Address Blocks Reserved for Documentation')],
 };
 
-// TODO(video): a human must fill in verified YouTube URLs. Do not invent links.
+// TODO(video): a human must fill in verified YouTube URLs. Do not invent links. Modules 01-06 use the same { title: {th,en}, url } shape.
 // Suggested search queries per module are listed in docs/learning-video-todo.md.
 export const module07to17Videos:Record<string,LearningVideo[]>={
- '07':[],'08':[],'09':[],'10':[],'11':[],'12':[],'13':[],'14':[],'15':[],'16':[],'17':[],
+ '01':[],'02':[],'03':[],'04':[],'05':[],'06':[],'07':[],'08':[],'09':[],'10':[],'11':[],'12':[],'13':[],'14':[],'15':[],'16':[],'17':[],
 };
 
 export function applyModule07to17Content(modules:LearningModule[]) {
  for(const module of modules){
+  const videos=module07to17Videos[module.id];
+  if(videos)module.videos=videos;
   const extra=module07to17Quizzes[module.id];
   if(!extra)continue;
   module.quiz=[...module.quiz,...extra];
   module.sources=module07to17Sources[module.id];
-  module.videos=module07to17Videos[module.id];
  }
 }
