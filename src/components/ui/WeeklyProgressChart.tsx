@@ -2,11 +2,22 @@ import React from 'react';
 import { Activity, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
-export const WeeklyProgressChart: React.FC = () => {
+interface WeeklyProgressChartProps {
+  /** Missions completed per day, oldest (6 days ago) to today. */
+  values: number[];
+  streak: number;
+  completed: number;
+}
+
+export const WeeklyProgressChart: React.FC<WeeklyProgressChartProps> = ({ values, streak, completed }) => {
   const { language } = useLanguage();
-  const days = language === 'th' ? ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const values = [22, 34, 30, 52, 47, 69, 82];
-  const points = values.map((value, index) => `${16 + index * 44},${92 - value * 0.72}`).join(' ');
+  const dayNames = language === 'th' ? ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const days = values.map((_, index) => { const day = new Date(); day.setDate(day.getDate() - (values.length - 1 - index)); return dayNames[day.getDay()]; });
+  const max = Math.max(1, ...values);
+  const weekTotal = values.reduce((sum, value) => sum + value, 0);
+  // Scale to the chart's 0-100 band; an empty week stays flat at zero.
+  const scaled = values.map((value) => (value / max) * 100);
+  const points = scaled.map((value, index) => `${16 + index * 44},${92 - value * 0.72}`).join(' ');
   const areaPoints = `16,100 ${points} 280,100`;
 
   return (
@@ -16,10 +27,10 @@ export const WeeklyProgressChart: React.FC = () => {
           <div className="chart-icon"><Activity className="h-5 w-5" /></div>
           <div>
             <h2 className="text-base font-extrabold text-[var(--ctf-text)]">{language === 'th' ? 'ความคืบหน้ารายสัปดาห์' : 'Weekly progress'}</h2>
-            <p className="text-sm text-[var(--ctf-muted)]">{language === 'th' ? 'กิจกรรมการเรียนรู้ใน 7 วันที่ผ่านมา' : 'Learning activity over the last 7 days'}</p>
+            <p className="text-sm text-[var(--ctf-muted)]">{language === 'th' ? 'ภารกิจที่ทำสำเร็จใน 7 วันที่ผ่านมา' : 'Missions completed over the last 7 days'}</p>
           </div>
         </div>
-        <span className="trend-chip"><TrendingUp className="h-4 w-4" />+18%</span>
+        <span className="trend-chip"><TrendingUp className="h-4 w-4" />{weekTotal} {language === 'th' ? 'ใน 7 วัน' : 'in 7 days'}</span>
       </div>
       <div className="mt-5 grid grid-cols-1 items-end gap-5 sm:grid-cols-[1fr_auto]">
         <div>
@@ -38,13 +49,13 @@ export const WeeklyProgressChart: React.FC = () => {
             {[28, 52, 76, 100].map((y) => <line key={y} x1="10" x2="286" y1={y} y2={y} stroke="var(--ctf-border)" strokeDasharray="3 5" />)}
             <polygon points={areaPoints} fill="url(#weeklyArea)" />
             <polyline points={points} fill="none" stroke="url(#weeklyLine)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-            {values.map((value, index) => <circle key={index} cx={16 + index * 44} cy={92 - value * 0.72} r="4" fill="var(--ctf-surface-strong)" stroke="#22D3EE" strokeWidth="2" />)}
+            {scaled.map((value, index) => <circle key={index} cx={16 + index * 44} cy={92 - value * 0.72} r="4" fill="var(--ctf-surface-strong)" stroke="#22D3EE" strokeWidth="2" />)}
           </svg>
-          <div className="grid grid-cols-7 text-center font-mono text-xs text-[var(--ctf-muted)]">{days.map((day) => <span key={day}>{day}</span>)}</div>
+          <div className="grid grid-cols-7 text-center font-mono text-xs text-[var(--ctf-muted)]">{days.map((day, index) => <span key={index}>{day}</span>)}</div>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-1">
-          <div className="chart-stat"><strong>7</strong><span>{language === 'th' ? 'วันต่อเนื่อง' : 'day streak'}</span></div>
-          <div className="chart-stat"><strong>3</strong><span>{language === 'th' ? 'ภารกิจสำเร็จ' : 'completed'}</span></div>
+          <div className="chart-stat"><strong>{streak}</strong><span>{language === 'th' ? 'วันต่อเนื่อง' : 'day streak'}</span></div>
+          <div className="chart-stat"><strong>{completed}</strong><span>{language === 'th' ? 'ภารกิจสำเร็จ' : 'completed'}</span></div>
         </div>
       </div>
     </section>

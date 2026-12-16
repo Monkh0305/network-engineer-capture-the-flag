@@ -24,6 +24,8 @@ import {
 import { User, Mission } from '../types';
 import { api } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
+import { localizeMission } from '../context/contentLocalization';
+import { buildMissionSummary } from './dashboardModel';
 import { WeeklyProgressChart } from '../components/ui/WeeklyProgressChart';
 import { IsometricNetworkSwitch } from '../components/illustrations/IsometricNetworkSwitch';
 
@@ -79,25 +81,39 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     return language === 'th' ? `${days} วันที่แล้ว` : `${days} day${days === 1 ? '' : 's'} ago`;
   };
 
-  // Find Mission 05 for hero card or fallback to mission 5
-  const heroMission = missions.find(m => m.id === 5) || {
-    id: 5,
-    title: 'Mission 05 — Administratively Shutdown Switch Port',
-    description: 'A critical network printer in Marketing suddenly disappeared from the network after night-time maintenance.',
-    difficulty: 'Intermediate',
-    estimated_time: '20 min',
-    xp_reward: 150,
-    category: 'Switching',
-    order_index: 5,
-    stage_name: 'Switching & Gateway',
-    status: 'in_progress',
-    completionPercentage: 50,
+  // Real stats from the loaded user + missions (no placeholder numbers; a new user sees zeros).
+  const tr = (th: string, en: string) => language === 'th' ? th : en;
+  const summary = buildMissionSummary(missions);
+  const heroMission = summary.next ? localizeMission(summary.next, language) : null;
+  const totalXp = Number(user?.xp) || 0;
+  const levelThresholds = [0, 500, 1200, 2000, 3000]; // mirrors calculateLevel() in server/api.ts
+  const levelFloor = [...levelThresholds].reverse().find(value => totalXp >= value) ?? 0;
+  const levelNext = levelThresholds.find(value => value > totalXp) ?? null;
+  const levelPercent = levelNext === null ? 100 : Math.round(((totalXp - levelFloor) / (levelNext - levelFloor)) * 100);
+  const curriculumPercent = summary.total ? Math.round((summary.completed / summary.total) * 100) : 0;
+  const domainPercent = (name: string) => {
+    const inDomain = missions.filter(m => m.category === name || m.stage_name === name || (m.category === 'Fundamental' && name === 'Network Fundamentals'));
+    return inDomain.length ? Math.round((inDomain.filter(m => m.status === 'completed').length / inDomain.length) * 100) : 0;
   };
+  const difficultyLabel = (difficulty: string) => ({ Easy: tr('ง่าย', 'Easy'), Medium: tr('ปานกลาง', 'Medium'), Hard: tr('ยาก', 'Hard') } as Record<string, string>)[difficulty] || difficulty;
+  const timeLabel = (value?: string) => (value || '').replace(/\bmin\b/i, tr('นาที', 'min'));
+  const troubleshootingDone = missions.filter(m => m.status === 'completed' && m.category === 'Troubleshooting');
+  const weekStart = new Date(); weekStart.setHours(0, 0, 0, 0); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekEnd = new Date(weekStart); weekEnd.setDate(weekEnd.getDate() + 7);
+  const weeklyDone = troubleshootingDone.filter(m => m.completed_at && new Date(m.completed_at) >= weekStart).length;
+  const weekLeftMinutes = Math.max(0, Math.floor((weekEnd.getTime() - Date.now()) / 60000));
+  const weekLeft = tr(`${Math.floor(weekLeftMinutes / 1440)} วัน ${Math.floor((weekLeftMinutes % 1440) / 60)} ชม. ${weekLeftMinutes % 60} นาที`, `${Math.floor(weekLeftMinutes / 1440)}D ${Math.floor((weekLeftMinutes % 1440) / 60)}H ${weekLeftMinutes % 60}M`);
+  // Missions completed per local day, oldest (6 days ago) to today.
+  const weeklyCompletions = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() - (6 - index));
+    const next = new Date(day); next.setDate(next.getDate() + 1);
+    return missions.filter(m => m.status === 'completed' && m.completed_at && new Date(m.completed_at) >= day && new Date(m.completed_at) < next).length;
+  });
 
   const domainCards = [
     { 
       name: language === 'th' ? 'พื้นฐานเน็ตเวิร์ก' : 'Network Fundamentals', 
-      percent: 100, 
+      percent: domainPercent('Network Fundamentals'), 
       color: 'bg-[#22C55E]', 
       textColor: 'text-[#22C55E]',
       icon: Network, 
@@ -105,7 +121,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     { 
       name: language === 'th' ? 'การจัดสรร IP' : 'IP Addressing', 
-      percent: 100, 
+      percent: domainPercent('IP Addressing'), 
       color: 'bg-purple-600', 
       textColor: 'text-purple-600',
       icon: Layers, 
@@ -113,7 +129,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     { 
       name: language === 'th' ? 'สวิตชิ่ง' : 'Switching', 
-      percent: 0, 
+      percent: domainPercent('Switching'), 
       color: 'bg-blue-600', 
       textColor: 'text-blue-600',
       icon: Server, 
@@ -121,7 +137,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     { 
       name: 'VLAN', 
-      percent: 0, 
+      percent: domainPercent('VLAN'), 
       color: 'bg-pink-600', 
       textColor: 'text-pink-600',
       icon: Network, 
@@ -129,7 +145,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     { 
       name: language === 'th' ? 'เราติ้ง' : 'Routing', 
-      percent: 0, 
+      percent: domainPercent('Routing'), 
       color: 'bg-amber-500', 
       textColor: 'text-amber-600',
       icon: Compass, 
@@ -137,7 +153,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
     { 
       name: language === 'th' ? 'การแก้ปัญหา' : 'Troubleshooting', 
-      percent: 0, 
+      percent: domainPercent('Troubleshooting'), 
       color: 'bg-red-500', 
       textColor: 'text-red-600',
       icon: Wrench, 
@@ -145,41 +161,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     },
   ];
 
-  const recommendedMissions = [
-    {
-      id: 6,
-      missionNo: language === 'th' ? 'ภารกิจ 06' : 'Mission 06',
-      title: language === 'th' ? 'เกตเวย์ตั้งค่าผิดพลาด' : 'Wrong Default Gateway',
-      difficulty: language === 'th' ? 'ง่าย' : 'Easy',
-      diffColor: 'bg-emerald-100 text-emerald-700',
-      time: language === 'th' ? '15 นาที' : '15 min',
-      desc: language === 'th' ? 'ผู้ใช้งานไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เนื่องจากการตั้งค่า Default Gateway ผิด' : 'Users cannot access the server due to an incorrect default gateway configuration.',
-      xp: 100,
-      deviceType: 'router'
-    },
-    {
-      id: 7,
-      missionNo: language === 'th' ? 'ภารกิจ 07' : 'Mission 07',
-      title: language === 'th' ? 'การกำหนดเส้นทางคงที่' : 'Static Routing',
-      difficulty: language === 'th' ? 'ปานกลาง' : 'Medium',
-      diffColor: 'bg-blue-100 text-blue-700',
-      time: language === 'th' ? '20 นาที' : '20 min',
-      desc: language === 'th' ? 'กำหนด Static Route เพื่อให้สามารถสื่อสารข้ามเครือข่ายได้สำเร็จ' : 'Configure static routes to enable communication between networks.',
-      xp: 150,
-      deviceType: 'router_dual'
-    },
-    {
-      id: 8,
-      missionNo: language === 'th' ? 'ภารกิจ 08' : 'Mission 08',
-      title: language === 'th' ? 'ระบบ DHCP ล้มเหลว' : 'DHCP Failure',
-      difficulty: language === 'th' ? 'ปานกลาง' : 'Medium',
-      diffColor: 'bg-blue-100 text-blue-700',
-      time: language === 'th' ? '25 นาที' : '25 min',
-      desc: language === 'th' ? 'แก้ไขปัญหาการแจกจ่าย IP จาก DHCP Server ให้เครื่องผู้ใช้' : 'Troubleshoot DHCP configuration and restore client connectivity.',
-      xp: 150,
-      deviceType: 'switch'
-    }
-  ];
+  const recommendedMissions = summary.suggested.map(mission => {
+    const localized = localizeMission(mission, language);
+    const number = String(mission.mission_number ?? mission.order_index).padStart(2, '0');
+    return {
+      id: mission.id,
+      missionNo: tr(`ภารกิจ ${number}`, `Mission ${number}`),
+      title: localized.title,
+      difficulty: difficultyLabel(mission.difficulty),
+      diffColor: mission.difficulty === 'Easy' ? 'bg-emerald-100 text-emerald-700' : mission.difficulty === 'Hard' ? 'bg-rose-100 text-rose-700' : 'bg-blue-100 text-blue-700',
+      time: timeLabel(mission.estimated_time),
+      desc: localized.description,
+      xp: mission.xp_reward,
+      deviceType: ['Switching', 'VLAN'].includes(mission.category) ? 'switch' : ['Routing', 'Default Gateway'].includes(mission.category) ? 'router_dual' : 'router'
+    };
+  });
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-300">
@@ -253,16 +249,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'ระดับ' : 'Level'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {user?.level || 2}
+                    {user?.level ?? 1}
                   </div>
                 </div>
               </div>
               <div className="mt-3 space-y-1">
                 <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-[#22C55E] rounded-full w-3/4" />
+                  <div className="h-full bg-[#22C55E] rounded-full" style={{ width: `${levelPercent}%` }} />
                 </div>
                 <div className="text-[10px] text-slate-400 font-mono">
-                  760 / 1,000 XP
+                  {levelNext === null ? `${totalXp.toLocaleString()} XP · ${tr('ระดับสูงสุด', 'Max level')}` : `${totalXp.toLocaleString()} / ${levelNext.toLocaleString()} XP`}
                 </div>
               </div>
             </div>
@@ -276,7 +272,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'XP รวม' : 'Total XP'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {user?.total_xp?.toLocaleString() || '1,240'}
+                    {totalXp.toLocaleString()}
                   </div>
                 </div>
               </div>
@@ -294,12 +290,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'ภารกิจที่สำเร็จ' : 'Missions Completed'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    3 <span className="text-xs font-normal text-slate-400">/ 12</span>
+                    {summary.completed} <span className="text-xs font-normal text-slate-400">/ {summary.total}</span>
                   </div>
                 </div>
               </div>
               <div className="mt-3 text-[11px] text-slate-400 font-medium">
-                {language === 'th' ? '25% ของหลักสูตร' : '25% of curriculum'}
+                {language === 'th' ? `${curriculumPercent}% ของหลักสูตร` : `${curriculumPercent}% of curriculum`}
               </div>
             </div>
 
@@ -312,7 +308,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'ธงที่พิชิตได้' : 'Flags Captured'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {user?.flags_captured || 3}
+                    {summary.completed}
                   </div>
                 </div>
               </div>
@@ -330,7 +326,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="min-w-0">
                   <div className="text-[11px] font-semibold text-slate-400">{language === 'th' ? 'เรียนต่อเนื่อง' : 'Current Streak'}</div>
                   <div className="text-xl font-black text-slate-900 leading-tight">
-                    {user?.streak_days || 7} <span className="text-xs font-normal text-slate-400">{language === 'th' ? 'วัน' : 'days'}</span>
+                    {user?.streak ?? 0} <span className="text-xs font-normal text-slate-400">{language === 'th' ? 'วัน' : (user?.streak ?? 0) === 1 ? 'day' : 'days'}</span>
                   </div>
                 </div>
               </div>
@@ -340,7 +336,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </div>
           </div>
 
-          <WeeklyProgressChart />
+          <WeeklyProgressChart values={weeklyCompletions} streak={user?.streak ?? 0} completed={summary.completed} />
 
           {/* 3. Hero Continue Learning Card (Dark Cyber Card with 3D Switch) */}
           <div className="bg-[#0B132B] border border-slate-800 rounded-2xl p-4 sm:p-6 md:p-8 text-white shadow-xl relative overflow-hidden">
@@ -359,36 +355,38 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                 <div>
                   <div className="text-2xl md:text-3xl font-black text-white tracking-tight">
-                    {language === 'th' ? 'ภารกิจ 05' : 'Mission 05'}
+                    {heroMission ? tr(`ภารกิจ ${String(heroMission.mission_number ?? heroMission.order_index).padStart(2, '0')}`, `Mission ${String(heroMission.mission_number ?? heroMission.order_index).padStart(2, '0')}`) : loading ? tr('กำลังโหลด…', 'Loading…') : summary.allComplete ? tr('ทำภารกิจครบแล้ว', 'All missions complete') : tr('ยังไม่มีภารกิจ', 'No missions yet')}
                   </div>
                   <div className="text-lg md:text-xl font-bold text-slate-200 mt-1">
-                    {language === 'th' ? 'พอร์ต Switch ถูกปิดโดยผู้ดูแล' : 'Administratively Shutdown Switch Port'}
+                    {heroMission ? heroMission.title : !loading && (summary.allComplete ? tr('ทบทวนภารกิจเดิมได้จากหน้าภารกิจ', 'Review past missions from the Missions page') : tr('ยังไม่มีภารกิจที่เปิดให้ทำ', 'No missions are available yet'))}
                   </div>
                 </div>
+
+                {heroMission && <>
 
                 {/* Badges: Intermediate, 20 min, 150 XP */}
                 <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
                   <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 text-amber-300">
                     <Signal className="w-3.5 h-3.5" />
-                    {language === 'th' ? 'ปานกลาง' : 'Intermediate'}
+                    {difficultyLabel(heroMission.difficulty)}
                   </span>
                   <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 text-slate-300">
                     <Clock className="w-3.5 h-3.5" />
-                    {language === 'th' ? '20 นาที' : '20 min'}
+                    {timeLabel(heroMission.estimated_time)}
                   </span>
                   <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 text-amber-400">
                     <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                    150 XP
+                    {heroMission.xp_reward} XP
                   </span>
                 </div>
 
                 {/* Progress Bar */}
                 <div className="space-y-1.5 max-w-md pt-1">
                   <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-                    <div className="h-full bg-[#22C55E] rounded-full w-1/2 transition-all" />
+                    <div className="h-full bg-[#22C55E] rounded-full transition-all" style={{ width: `${Math.max(0, Math.min(100, heroMission.completionPercentage || 0))}%` }} />
                   </div>
                   <div className="text-[11px] text-slate-400 font-mono">
-                    {language === 'th' ? 'สำเร็จ 50%' : '50% complete'}
+                    {language === 'th' ? `สำเร็จ ${Math.max(0, Math.min(100, heroMission.completionPercentage || 0))}%` : `${Math.max(0, Math.min(100, heroMission.completionPercentage || 0))}% complete`}
                   </div>
                 </div>
 
@@ -396,7 +394,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center">
                   <button
                     id="dash-continue-hero-btn"
-                    onClick={() => onSelectMission(5)}
+                    onClick={() => onSelectMission(heroMission.id)}
                     className="group flex w-full items-center justify-center gap-2 rounded-lg bg-[#22C55E] px-6 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 shadow-[0_0_20px_rgba(34,197,94,0.3)] transition-all hover:bg-[#16A34A] sm:w-auto"
                   >
                     <span>{language === 'th' ? 'ทำภารกิจต่อ' : 'Continue Mission'}</span>
@@ -405,12 +403,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
                   <button
                     id="dash-view-details-hero-btn"
-                    onClick={() => onSelectMission(5)}
+                    onClick={() => onSelectMission(heroMission.id)}
                     className="w-full rounded-lg border border-slate-700 px-4 py-2.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-slate-800/80 sm:w-auto"
                   >
                     {language === 'th' ? 'ดูรายละเอียด' : 'View Details'}
                   </button>
                 </div>
+                </>}
               </div>
 
               {/* Right Side: reusable isometric network switch illustration */}
@@ -497,6 +496,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
             {/* Carousel / Grid of 3 Cards with right arrow */}
             <div className="relative">
+              {recommendedMissions.length === 0 && (
+                <p className="text-xs text-slate-500">{loading ? tr('กำลังโหลดภารกิจ...', 'Loading missions...') : tr('ยังไม่มีภารกิจแนะนำในตอนนี้', 'No recommended missions right now.')}</p>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {recommendedMissions.map((m) => (
                   <div
@@ -629,10 +631,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="space-y-1 pt-1">
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-400 font-normal">{language === 'th' ? 'ความคืบหน้า' : 'Progress'}</span>
-                <span className="text-slate-800 font-mono">3 / 5</span>
+                <span className="text-slate-800 font-mono">{Math.min(troubleshootingDone.length, 5)} / 5</span>
               </div>
               <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-[#22C55E] rounded-full w-3/5" />
+                <div className="h-full bg-[#22C55E] rounded-full" style={{ width: `${Math.min(troubleshootingDone.length, 5) * 20}%` }} />
               </div>
             </div>
           </div>
@@ -686,7 +688,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               </div>
               <span className="flex items-center gap-1 text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full font-semibold">
                 <Clock className="w-3 h-3 text-slate-400" />
-                5D 12H 23M
+                {weekLeft}
               </span>
             </div>
 
@@ -712,10 +714,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <div className="space-y-1 pt-1">
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-400 font-normal">{language === 'th' ? 'ความคืบหน้า' : 'Progress'}</span>
-                <span className="text-slate-800 font-mono">1 / 3</span>
+                <span className="text-slate-800 font-mono">{Math.min(weeklyDone, 3)} / 3</span>
               </div>
               <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-[#22C55E] rounded-full w-1/3" />
+                <div className="h-full bg-[#22C55E] rounded-full" style={{ width: `${Math.round((Math.min(weeklyDone, 3) / 3) * 100)}%` }} />
               </div>
             </div>
           </div>
@@ -754,7 +756,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           {isCompleted ? (language === 'th' ? 'สำเร็จภารกิจ' : 'Completed mission') : (language === 'th' ? 'กำลังทำภารกิจ' : 'Mission in progress')}
                         </div>
                         <div className="text-[11px] text-slate-400 line-clamp-1">
-                          {m.title}
+                          {localizeMission(m, language).title}
                         </div>
                       </div>
                     </div>

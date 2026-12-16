@@ -9,7 +9,7 @@ import {
   CompetitionRoomState, CompetitionQuestion, CompetitionHint, ModuleAssessmentPhase, ModuleAssessmentOption,
   ModuleAssessmentResponse, ModuleAssessmentSubmitResponse, ModuleAssessmentResults, LearningLabFile,
   ModuleAssessmentStatusResponse, AdminVariant, AdminVariantInput, AdminFlagSubmissionsResponse,
-  AdminDisqualification, AdminRevokeDisqualificationResponse
+  AdminDisqualification, AdminRevokeDisqualificationResponse, CompetitionMissionVariant
 } from '../types';
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -486,6 +486,13 @@ export const api = {
   },
   async getCompetitionHints(code: string, missionId?: number): Promise<{ hints: CompetitionHint[] }> {
     return request(`/api/competitions/rooms/${encodeURIComponent(code)}/hints${missionId ? `?missionId=${missionId}` : ''}`);
+  },
+  // Room variant per (user, mission, room); host without a member row gets 409, so do not call it for the host.
+  async getCompetitionMissionVariant(code: string, missionId: number): Promise<{ variant: CompetitionMissionVariant | null }> {
+    return request(`/api/competitions/rooms/${encodeURIComponent(code)}/missions/${missionId}/variant`);
+  },
+  getCompetitionLabUrl(code: string, missionId: number): string {
+    return apiUrl(`/api/competitions/rooms/${encodeURIComponent(code)}/missions/${missionId}/lab`);
   },
   async unlockCompetitionHint(code: string, hintId: number): Promise<{ hintText: string; penalty?: number; totalPenalty?: number }> {
     return request(`/api/competitions/rooms/${encodeURIComponent(code)}/hints/${hintId}`, { method: 'POST' });

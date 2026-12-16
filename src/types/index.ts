@@ -496,6 +496,17 @@ export interface CompetitionMission {
   activeVariantCount?: number;
 }
 
+/** Room-assigned mission variant, public fields only (api-contract 10A.2). Never contains a flag or hash. */
+export interface CompetitionMissionVariant {
+  id: number;
+  name: string;
+  description: string;
+  scenarioText: string;
+  topology: unknown;
+  checklists: unknown[];
+  hasLabFile: boolean;
+}
+
 // While results are hidden, other players' rows carry only userId, username, joinedAt, isBot,
 // avatar, isCurrentUser and a coarse status; progress fields below are then absent.
 export interface CompetitionMember {
