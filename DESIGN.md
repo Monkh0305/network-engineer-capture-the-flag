@@ -112,7 +112,7 @@ components:
 
 The Precise Network Workspace uses charcoal and graphite dark surfaces, thin neutral divisions, restrained lime actions, and clear bilingual typography. The approved reference balance is 70% Linear and 30% Hack The Box. Light mode uses pale neutral surfaces and darker green actions.
 
-This merged specification is authoritative for the approved Phase 1 learner chrome and dashboard only. Its implemented source is src/styles/workspace.css, imported after src/index.css by src/main.tsx. Namespaced ws roles preserve legacy ctf tokens and Learning, Mission, Competition, and Admin content layouts. src/styles/platform.css is not imported and is not the current foundation.
+This merged specification is authoritative for the approved Phase 1 learner chrome and dashboard only. Current styling lives in src/index.css and Tailwind utilities; the earlier src/styles/workspace.css draft was never imported and has been removed. Namespaced ws roles preserve legacy ctf tokens and Learning, Mission, Competition, and Admin content layouts.
 
 **Key Characteristics:**
 - Readable Thai and English with a compact hierarchy.
@@ -140,7 +140,7 @@ Below 768px headlines become 24px and continuation titles 18px. Below 640px cont
 
 ## Layout
 
-Use the named space-1/2/3/4/6/8/12 rhythm from workspace.css. The learner shell has a fixed rail (232px), utility header (minimum 64px), and content offset matching both. Main content has a 1760px maximum; the dashboard is constrained to 1240px. Desktop main padding is 32px with 48px below.
+Use the named space-1/2/3/4/6/8/12 rhythm (Tailwind spacing scale). The learner shell has a fixed rail (232px), utility header (minimum 64px), and content offset matching both. Main content has a 1760px maximum; the dashboard is constrained to 1240px. Desktop main padding is 32px with 48px below.
 
 At widths below 1024px, navigation becomes a drawer (280px, capped at viewport minus 40px); the content rail offset disappears. Main padding becomes 24px with 40px below. Below 768px continuation and lower grids stack; statistics use two columns. Below 640px main padding becomes 20px 16px 40px and utility controls simplify. Page composition belongs in the surface brief.
 
