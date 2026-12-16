@@ -27,6 +27,11 @@ const queryTimeoutMs = process.env.LAMBDA_TASK_ROOT ? 18_000 : 60_000;
 
 class PostgresSyncDatabase implements DatabaseLike {
   private readonly worker: Worker;
+  private closed = false;
+  // Allocated once and reused: Atomics.wait blocks this thread, so only one query is in flight.
+  // Replaced only after a timeout, so a late reply from the abandoned query cannot land in the next one's buffer.
+  private controlBuffer = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 3);
+  private responseBuffer = new SharedArrayBuffer(responseBytes);
 
   constructor(connectionString: string) {
     const functionRoot = process.env.LAMBDA_TASK_ROOT || process.cwd();
@@ -41,13 +46,17 @@ class PostgresSyncDatabase implements DatabaseLike {
   }
 
   private execute(mode: QueryMode, sql: string, params: unknown[]): any {
-    const controlBuffer = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 3);
-    const responseBuffer = new SharedArrayBuffer(responseBytes);
+    if (this.closed) throw new Error('PostgreSQL connection is closed');
+    const { controlBuffer, responseBuffer } = this;
     const control = new Int32Array(controlBuffer);
+    Atomics.store(control, 0, 0);
+    Atomics.store(control, 1, 0);
     this.worker.postMessage({ mode, sql, params, controlBuffer, responseBuffer });
 
     const waitResult = Atomics.wait(control, 0, 0, queryTimeoutMs);
     if (waitResult === 'timed-out') {
+      this.controlBuffer = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 3);
+      this.responseBuffer = new SharedArrayBuffer(responseBytes);
       throw new Error(`PostgreSQL query timed out after ${queryTimeoutMs}ms`);
     }
 
@@ -71,6 +80,7 @@ class PostgresSyncDatabase implements DatabaseLike {
   }
 
   close(): void {
+    this.closed = true;
     void this.worker.terminate();
   }
 }
