@@ -14,14 +14,10 @@ export const learningLabDirectory=isServerlessRuntime?path.join(os.tmpdir(),'net
 const maxBytes=25*1024*1024;
 const validId=(id:string)=>/^(0[1-9]|1[0-7])$/.test(id);
 interface LabRow { module_id:string;original_filename:string;stored_filename:string;file_size:number;updated_at:string }
-export function initializeLearningLabs(){
- fs.mkdirSync(learningLabDirectory,{recursive:true});
- db.exec(`CREATE TABLE IF NOT EXISTS learning_module_labs (
- module_id TEXT PRIMARY KEY, original_filename TEXT NOT NULL, stored_filename TEXT NOT NULL UNIQUE,
- file_size INTEGER NOT NULL, updated_at TEXT NOT NULL)`);
-}
 const resolveFile=(name:string)=>/^[a-f0-9-]{36}\.(pkt|pka)$/.test(name)?path.join(learningLabDirectory,name):null;
 const metadata=(row:LabRow)=>({moduleId:row.module_id,filename:row.original_filename,size:row.file_size,updatedAt:row.updated_at,downloadUrl:`/api/learning/labs/${row.module_id}/download`});
+// Only these messages are safe to show; anything else could expose server paths.
+const fileFilterMessages=new Set(['Only safe .pkt or .pka filenames are allowed','Unsupported Packet Tracer file type']);
 const upload=multer({storage:multer.diskStorage({destination:learningLabDirectory,filename:(_,file,done)=>done(null,`${randomUUID()}${path.extname(file.originalname).toLowerCase()}`)}),limits:{fileSize:maxBytes,files:1,fields:0},fileFilter:(_,file,done)=>{
  const name=file.originalname;
  if(name.length>180||/^[. ]|[. ]$|[\\/\x00-\x1f<>:"|?*]/.test(name)||!['.pkt','.pka'].includes(path.extname(name).toLowerCase()))return done(new Error('Only safe .pkt or .pka filenames are allowed'));
@@ -30,23 +26,32 @@ const upload=multer({storage:multer.diskStorage({destination:learningLabDirector
 }}).single('file');
 
 learningLabsRouter.get('/',(_,res)=>{
- const rows=db.prepare('SELECT * FROM learning_module_labs ORDER BY module_id').all() as LabRow[];
- res.json({labs:rows.filter(row=>{const file=resolveFile(row.stored_filename);return file&&fs.existsSync(file);}).map(metadata)});
+ try{
+  const rows=db.prepare('SELECT * FROM learning_module_labs ORDER BY module_id').all() as LabRow[];
+  res.json({labs:rows.filter(row=>{const file=resolveFile(row.stored_filename);return file&&fs.existsSync(file);}).map(metadata)});
+ }catch(err){console.error('Learning labs list failed',err);res.status(500).json({error:'Unable to load lesson files'});}
 });
 learningLabsRouter.get('/:moduleId/download',(req,res)=>{
- const id=String(req.params.moduleId);
- if(!validId(id))return res.status(400).json({error:'Invalid learning module'});
- const row=db.prepare('SELECT * FROM learning_module_labs WHERE module_id=?').get(id) as LabRow|undefined;
- const file=row&&resolveFile(row.stored_filename);
- if(!row||!file||!fs.existsSync(file))return res.status(404).json({error:'No Packet Tracer file is attached to this module'});
- logActivity(getAuthenticatedUser(req).id,'PACKET_TRACER_DOWNLOADED','learning_module',Number(id),{filename:row.original_filename});
- res.download(file,row.original_filename);
+ try{
+  const id=String(req.params.moduleId);
+  if(!validId(id))return res.status(400).json({error:'Invalid learning module'});
+  const row=db.prepare('SELECT * FROM learning_module_labs WHERE module_id=?').get(id) as LabRow|undefined;
+  const file=row&&resolveFile(row.stored_filename);
+  if(!row||!file||!fs.existsSync(file))return res.status(404).json({error:'No Packet Tracer file is attached to this module'});
+  logActivity(getAuthenticatedUser(req).id,'PACKET_TRACER_DOWNLOADED','learning_module',Number(id),{filename:row.original_filename});
+  res.download(file,row.original_filename);
+ }catch(err){console.error('Learning lab download failed',err);if(!res.headersSent)res.status(500).json({error:'Unable to download the lesson file'});}
 });
 learningLabsRouter.put('/:moduleId/file',requireAdmin,(req,res)=>{
  const id=String(req.params.moduleId);
  if(!validId(id))return res.status(400).json({error:'Invalid learning module'});
  upload(req,res,error=>{
-  if(error)return res.status(error instanceof MulterError&&error.code==='LIMIT_FILE_SIZE'?413:400).json({error:error instanceof Error?error.message:'Upload failed'});
+  try{
+  if(error){
+   const safe=error instanceof MulterError||(error instanceof Error&&fileFilterMessages.has(error.message));
+   if(!safe)console.error('Learning lab upload failed',error);
+   return res.status(error instanceof MulterError&&error.code==='LIMIT_FILE_SIZE'?413:400).json({error:safe?error.message:'Upload failed'});
+  }
   if(!req.file)return res.status(400).json({error:'Choose a .pkt or .pka file'});
   if(!req.file.size){fs.unlinkSync(req.file.path);return res.status(400).json({error:'The file is empty'});}
   // Reject text/XML disguised as a native file; successful upload does not certify device compatibility.
@@ -61,5 +66,11 @@ learningLabsRouter.put('/:moduleId/file',requireAdmin,(req,res)=>{
   const saved=db.prepare('SELECT * FROM learning_module_labs WHERE module_id=?').get(id) as LabRow;
   logActivity(getAuthenticatedUser(req).id,previous?'PACKET_TRACER_REPLACED':'PACKET_TRACER_UPLOADED','learning_module',Number(id),{filename:req.file.originalname});
   res.json({lab:metadata(saved)});
+  }catch(err){
+   // A sync throw here (fs or DB) must not crash the process or leave an orphan upload.
+   console.error('Learning lab save failed',err);
+   if(req.file)fs.rmSync(req.file.path,{force:true});
+   if(!res.headersSent)res.status(500).json({error:'Unable to save the lesson file'});
+  }
  });
 });

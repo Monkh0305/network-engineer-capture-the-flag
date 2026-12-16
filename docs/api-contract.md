@@ -56,9 +56,9 @@
 | GET | `/api/learning/modules/progress` | user | – | `{ progress: [{ moduleId, status, progressPercent, completedAt }] }` |
 | PUT | `/api/learning/modules/:moduleId/progress` | user | `{ progressPercent: 0–100 }`; `moduleId` ต้องเป็น `01`–`17` (planned: เดิม `01`–`06` ทำให้บท 07–17 บันทึกความคืบหน้าไม่ได้) | `{ moduleId, status, progressPercent, completedAt }` ⚠ ตาราง `learning_module_progress` ไม่มีใน `supabase/schema.sql` |
 | POST | `/api/learning/heartbeat` | user | `{ active: boolean, sessionType: 'mission'\|'learning_path'\|'assessment'\|'packet_tracer'\|'other_learning', missionId? }` | `{ active, sessionId?, activeSeconds? }` |
-| GET | `/api/learning/labs` | user | – | (planned) `{ labs: [{ moduleId, filename, size, updatedAt, downloadUrl }] }` (`server/learningLabs.ts`, mount ที่ `/api/learning/labs`); แสดงเฉพาะบทที่มีไฟล์อยู่จริงบน storage, ยังไม่มีไฟล์ = `{ labs: [] }` (ไม่ใช่ error) |
-| GET | `/api/learning/labs/:moduleId/download` | user | `moduleId` `01`–`17` | (planned) ไฟล์ `.pkt`/`.pka` แบบ attachment (ชื่อไฟล์เดิม); 400 moduleId ผิด, 404 ยังไม่มีไฟล์; log `PACKET_TRACER_DOWNLOADED` |
-| PUT | `/api/learning/labs/:moduleId/file` | admin | `multipart/form-data` field `file` (`.pkt`/`.pka`, ≤ 25 MB, ไม่ใช่ text/XML) | (planned) `{ lab: LearningLabFile }` แทนที่ไฟล์เดิมของบทนั้น; 400 moduleId/ชื่อไฟล์/ชนิดไฟล์ผิดหรือไฟล์ว่าง, 403 ไม่ใช่ admin, 413 ใหญ่เกิน, 500 บันทึกไม่ได้; log `PACKET_TRACER_UPLOADED`/`PACKET_TRACER_REPLACED`; ตาราง `learning_module_labs` (migration 015) ⚠ บน Netlify ไฟล์อยู่ใน `os.tmpdir()` ซึ่งไม่ถาวร |
+| GET | `/api/learning/labs` | user | – | `{ labs: [{ moduleId, filename, size, updatedAt, downloadUrl }] }` (`server/learningLabs.ts`, mount ที่ `/api/learning/labs`); แสดงเฉพาะบทที่มีไฟล์อยู่จริงบน storage, ยังไม่มีไฟล์ = `{ labs: [] }` (ไม่ใช่ error) |
+| GET | `/api/learning/labs/:moduleId/download` | user | `moduleId` `01`–`17` | ไฟล์ `.pkt`/`.pka` แบบ attachment (ชื่อไฟล์เดิม); 400 moduleId ผิด, 404 ยังไม่มีไฟล์; log `PACKET_TRACER_DOWNLOADED` |
+| PUT | `/api/learning/labs/:moduleId/file` | admin | `multipart/form-data` field `file` (`.pkt`/`.pka`, ≤ 25 MB, ไม่ใช่ text/XML) | `{ lab: LearningLabFile }` แทนที่ไฟล์เดิมของบทนั้น; 400 moduleId/ชื่อไฟล์/ชนิดไฟล์ผิดหรือไฟล์ว่าง, 403 ไม่ใช่ admin, 413 ใหญ่เกิน, 500 บันทึกไม่ได้; log `PACKET_TRACER_UPLOADED`/`PACKET_TRACER_REPLACED`; ตาราง `learning_module_labs` (migration 015) ⚠ บน Netlify ไฟล์อยู่ใน `os.tmpdir()` ซึ่งไม่ถาวร; ข้อความ error ของ upload เป็นข้อความทั่วไป (ไม่เผย path), 500 `{ error: 'Unable to save the lesson file' }` |
 
 ## 4. Missions / progress / gamification (`server/api.ts`)
 
@@ -125,8 +125,8 @@
 | GET | `/api/competitions/rooms/:code/questions` | – | `{ questions: [{ id, question, orderIndex, submittedAnswer, isCorrect, inputType: 'ip'\|'text', answerMask }] }` ⚠ `answerMask` เผยรูปร่างของคำตอบ |
 | POST | `/api/competitions/rooms/:code/answer` | `{ questionId, answer }` | `{ isCorrect }` (เทียบกับข้อความของตัวเลือกที่ถูก); ไม่เปลี่ยนคะแนน |
 | POST | `/api/competitions/rooms/:code/finish` | – | ต้องตอบถูกครบทุกข้อ → `CompetitionRoomState`; ไม่เปลี่ยนคะแนน |
-| GET | `/api/competitions/profile` | – | (planned, `server/playerProfile.ts`) `{ profile: { displayName, bio, avatar: string\|null }, stats: { completedMissions, competitions, bestRank: number\|null }, history: [{ code, name, endedAt, rank, score, solved, missions, elapsedMs, hintsUsed, participants }] }`; history = เฉพาะห้องที่ `finished` และผู้ใช้ไม่ได้เป็น host/ไม่ได้ออก; ไม่มี flag/คำตอบ |
-| PUT | `/api/competitions/profile` | `{ displayName (1–40 หลัง trim), bio (≤ 200), avatar: data URL png/jpeg/webp base64 (≤ 70000 ตัวอักษร, ตรวจ magic bytes) \| null }` | (planned) `{ profile, user: User & { displayName, avatar } }`; แก้ได้เฉพาะโปรไฟล์ตัวเอง (ฟิลด์อื่นใน body ถูกละเลย); 400 input ผิด; ตาราง `user_profiles` (migration 016) |
+| GET | `/api/competitions/profile` | – | (`server/playerProfile.ts`) `{ profile: { displayName, bio, avatar: string\|null }, stats: { completedMissions, competitions, bestRank: number\|null }, history: [{ code, name, endedAt, rank, score, solved, missions, elapsedMs, hintsUsed, participants }] }`; history = เฉพาะห้องที่ `finished` และผู้ใช้ไม่ได้เป็น host/ไม่ได้ออก; ไม่มี flag/คำตอบ |
+| PUT | `/api/competitions/profile` | `{ displayName (1–40 หลัง trim), bio (≤ 200), avatar: data URL png/jpeg/webp base64 (≤ 70000 ตัวอักษร, ตรวจ magic bytes) \| null }` | `{ profile, user: User & { displayName, avatar } }`; แก้ได้เฉพาะโปรไฟล์ตัวเอง (ฟิลด์อื่นใน body ถูกละเลย); 400 input ผิด; ตาราง `user_profiles` (migration 016); 429 เมื่อแก้เกิน 10 ครั้ง/นาที; ตัด control characters (`\p{Cc}`) และ bidi override (U+202A–U+202E, U+2066–U+2069) ออกจาก displayName/bio ก่อนตรวจ |
 
 ## 8. AI tutor (`server/gemini.ts`, mount ที่ `/api/ai`)
 
@@ -239,8 +239,8 @@
 ## 10. Router ที่มีโค้ดแต่ไม่ได้ mount (ยังใช้งานไม่ได้)
 | ไฟล์ | Routes | หมายเหตุ |
 |---|---|---|
-| ~~`server/learningLabs.ts`~~ | (planned) mount แล้วที่ `/api/learning/labs` ดูหัวข้อ 3 | |
-| ~~`server/playerProfile.ts`~~ | (planned) mount แล้วที่ `/api/competitions` ดูหัวข้อ 7 | client ยังไม่มี method เรียก |
+| ~~`server/learningLabs.ts`~~ | mount แล้วที่ `/api/learning/labs` ดูหัวข้อ 3 | |
+| ~~`server/playerProfile.ts`~~ | mount แล้วที่ `/api/competitions` ดูหัวข้อ 7 | client ยังไม่มี method เรียก |
 
 ## 10A. Mission variants & anti-cheat (planned)
 
@@ -324,4 +324,4 @@
 | 2026-12-15 | (planned) 10B: ใช้คอลัมน์ 2 ภาษาจาก migration 013 แทน JSON, บันทึก `bank_version`, posttest ต้องทำ pretest ก่อน (409) | backend-dev |
 | 2026-12-16 | (planned) security fixes: room variant เลี่ยงตัวที่เคยได้, flag ของ variant ที่เคยได้เอง = ผิดไม่ตัดสิทธิ์, admin ยกเลิกการตัดสิทธิ์, ห้องแข่งต้องมี variant ≥ 2 ต่อภารกิจ และไม่รับ `target_flag`, 503 เมื่อไม่มี pepper ใน production; module test: post-test ครั้งแรกเป็นคะแนน, ต้องทำ pre-test + เรียนจบก่อน (รวม GET), `GET /api/assessment/modules/status`, rate limit; progress รับบท 01–17 | backend-dev |
 | 2026-12-16 | (planned) ยกเลิกการตัดสิทธิ์: เปิดห้องที่จบแบบ `all_finished` กลับเป็น `running` ถ้ายังไม่หมดเวลา, response เพิ่ม `roomReopened` | backend-dev |
-| 2026-12-16 | (planned) mount `learningLabsRouter` (`/api/learning/labs`, PUT เฉพาะ admin) และ `playerProfileRouter` (`/api/competitions/profile`); migration 015 `learning_module_labs`, 016 `user_profiles` | db-auth-engineer |
+| 2026-12-16 | mount `learningLabsRouter` (`/api/learning/labs`, PUT เฉพาะ admin) และ `playerProfileRouter` (`/api/competitions/profile`); migration 015 `learning_module_labs`, 016 `user_profiles` | db-auth-engineer |

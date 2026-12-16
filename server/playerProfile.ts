@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from './db.ts';
 import { getAuthenticatedUser } from './auth.ts';
 import { roomState } from './competitions.ts';
+import { allowRateLimited } from './rate-limit.ts';
 
 export const playerProfileRouter = Router();
 export function initializePlayerProfiles() {
@@ -15,7 +16,11 @@ export function profile(user: { id: number; username: string }): { displayName: 
   return db.prepare('SELECT display_name AS displayName,bio,avatar_data AS avatar FROM user_profiles WHERE user_id=?').get(user.id) as { displayName: string; bio: string; avatar: string | null } | undefined
     || { displayName: user.username, bio: '', avatar: null };
 }
+// Control characters and bidi overrides/isolates could spoof how a name renders to others.
+const unsafeText = /[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu;
+const PROFILE_UPDATES_PER_MINUTE = 10;
 playerProfileRouter.get('/profile', (req, res) => {
+  try {
   const user = getAuthenticatedUser(req);
   const rooms = db.prepare(`SELECT room.code FROM competition_members member JOIN competition_rooms room ON room.id=member.room_id
     WHERE member.user_id=? AND member.status<>'left' AND room.host_user_id<>member.user_id AND room.status='finished'
@@ -39,10 +44,18 @@ playerProfileRouter.get('/profile', (req, res) => {
   ) completed`).get(user.id, user.id) as { count: number };
   res.json({ profile: profile(user), stats: { completedMissions: Number(completed.count),
     competitions: history.length, bestRank: history.length ? Math.min(...history.map(item => item.rank)) : null }, history });
+  } catch (err) {
+    console.error('Player profile load failed', err);
+    res.status(500).json({ error: 'Unable to load the profile' });
+  }
 });
 playerProfileRouter.put('/profile', (req, res) => {
+  try {
   const user = getAuthenticatedUser(req);
-  const { displayName, bio, avatar } = req.body;
+  if (!allowRateLimited(`profile:${user.id}`, PROFILE_UPDATES_PER_MINUTE, 60 * 1000)) return res.status(429).json({ error: 'Too many profile updates. Please try again later.' });
+  const { avatar } = req.body;
+  const displayName = typeof req.body.displayName === 'string' ? req.body.displayName.replace(unsafeText, '') : req.body.displayName;
+  const bio = typeof req.body.bio === 'string' ? req.body.bio.replace(unsafeText, '') : req.body.bio;
   if (typeof displayName !== 'string' || !displayName.trim() || displayName.trim().length > 40 || typeof bio !== 'string' || bio.length > 200) {
     return res.status(400).json({ error: 'Name must be 1–40 characters and bio at most 200 characters' });
   }
@@ -59,4 +72,8 @@ playerProfileRouter.put('/profile', (req, res) => {
     .run(user.id, displayName.trim(), bio.trim(), avatar, new Date().toISOString());
   const saved = profile(user);
   res.json({ profile: saved, user: { ...user, displayName: saved.displayName, avatar: saved.avatar } });
+  } catch (err) {
+    console.error('Player profile update failed', err);
+    res.status(500).json({ error: 'Unable to save the profile' });
+  }
 });
