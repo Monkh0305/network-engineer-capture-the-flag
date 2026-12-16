@@ -1,6 +1,6 @@
 import { 
   User, Mission, MissionTask, Question, Hint, Achievement, 
-  LeaderboardUser, CategoryProgress, AssessmentQuestion, AssessmentResult, AdminDashboardData,
+  LeaderboardUser, CategoryProgress, AssessmentResult, AdminDashboardData,
   AdminUsersResponse, AdminUserDetailData, AdminMission, AdminMissionTask, AdminMissionsResponse,
   AdminMissionStatus, AdminPacketTracerLabsResponse, AdminLearningPathsResponse, AdminLearningPath,
   AdminLearningPathStage, AdminAchievement, UserLearningPath, AdminAssessment,
@@ -516,34 +516,6 @@ export const api = {
   },
 
   // Assessment
-  async getAssessmentQuestions(type: 'pretest' | 'posttest' = 'posttest'): Promise<{ assessment: { id: number; title: string; assessmentType: string; description: string } | null; questions: AssessmentQuestion[] }> {
-    return request(`/api/assessment/questions?type=${type}`);
-  },
-
-  async submitPretest(answers: Record<number, string>): Promise<{
-    assessmentType: string;
-    score: number;
-    correctCount: number;
-    totalQuestions: number;
-  }> {
-    return request('/api/assessment/pretest', {
-      method: 'POST',
-      body: JSON.stringify({ answers })
-    });
-  },
-
-  async submitPosttest(answers: Record<number, string>): Promise<{
-    assessmentType: string;
-    score: number;
-    correctCount: number;
-    totalQuestions: number;
-  }> {
-    return request('/api/assessment/posttest', {
-      method: 'POST',
-      body: JSON.stringify({ answers })
-    });
-  },
-
   async getAssessmentResults(): Promise<AssessmentResult> {
     return request<AssessmentResult>('/api/assessment/results');
   },

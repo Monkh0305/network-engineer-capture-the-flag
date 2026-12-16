@@ -1,4 +1,4 @@
-import type { Achievement, AssessmentQuestion, Hint, Mission, Question } from '../types';
+import type { Achievement, Hint, Mission, Question } from '../types';
 import type { Language } from './LanguageContext';
 
 type MissionThai = {
@@ -160,21 +160,6 @@ const achievementThai: Record<string, Pick<Achievement, 'name' | 'description' |
 
 export function localizeAchievement(achievement: Achievement, language: Language): Achievement {
   return language === 'th' && achievementThai[achievement.slug] ? { ...achievement, ...achievementThai[achievement.slug] } : achievement;
-}
-
-const assessmentThai: Record<number, Pick<AssessmentQuestion, 'category' | 'question' | 'option_a' | 'option_b' | 'option_c' | 'option_d'>> = {
-  1: { category: 'การกำหนด IP', question: 'ข้อใดเป็น Usable Host IPv4 ที่ถูกต้องภายใน Subnet 192.168.1.64/26?', option_a: '192.168.1.64', option_b: '192.168.1.100', option_c: '192.168.1.127', option_d: '192.168.1.128' },
-  2: { category: 'การแบ่ง Subnet', question: 'Subnet Mask /29 (255.255.255.248) รองรับ Usable Host IP ได้กี่ Address?', option_a: '2', option_b: '6', option_c: '8', option_d: '14' },
-  3: { category: 'VLAN', question: 'จุดประสงค์หลักของ 802.1Q Trunk Port ระหว่าง Switch สองตัวคืออะไร?', option_a: 'รวม Bandwidth เป็น EtherChannel', option_b: 'ส่ง Traffic หลาย VLAN ผ่าน Physical Link เดียวด้วย VLAN Tag ขนาด 4 Byte', option_c: 'กำหนด Static IP ให้เครื่องผู้ใช้', option_d: 'เข้ารหัส Layer 2 Frame ด้วย AES-256' },
-  4: { category: 'Default Gateway', question: 'เมื่อเครื่อง 10.0.1.50/24 ส่ง Packet ไปยัง Server 172.16.5.10 จะใส่ Destination MAC ใดใน Ethernet Frame?', option_a: 'MAC Address ของ Server', option_b: 'Broadcast MAC Address', option_c: 'MAC Address ของ Default Gateway', option_d: 'เลขศูนย์ทั้งหมด' },
-  5: { category: 'Routing', question: 'Routing Protocol ใดคำนวณ Metric โดยอ้างอิง Bandwidth สะสมของเส้นทางเป็นหลัก?', option_a: 'RIP (Hop Count)', option_b: 'OSPF (Cost = 10^8 / Bandwidth)', option_c: 'BGP (AS Path)', option_d: 'STP (Root Path Priority)' },
-  6: { category: 'การแก้ไขปัญหา', question: 'ผู้ใช้ ping เครื่องในห้องเดียวกันได้ แต่เข้า Google หรือ Intranet อาคารอื่นไม่ได้ สาเหตุที่เป็นไปได้มากที่สุดคืออะไร?', option_a: 'สาย Ethernet เสีย', option_b: 'ไม่มีหรือกำหนด Default Gateway ผิด', option_c: 'Duplex ระหว่าง PC กับ Switch ไม่ตรงกัน', option_d: 'Switch ของชั้นไม่มีไฟฟ้า' },
-  7: { category: 'Switching', question: 'คำสั่ง Cisco ใดแสดงว่า Interface อยู่ใน Access หรือ Trunk Mode รวมถึง VLAN และสถานะ Tagging?', option_a: 'show ip arp', option_b: 'show mac address-table', option_c: 'show interfaces <interface_id> switchport', option_d: 'show spanning-tree brief' },
-  8: { category: 'ความปลอดภัยเครือข่าย', question: 'ค่าเริ่มต้นที่ท้าย Cisco ACL ทุกชุดคืออะไร?', option_a: 'Implicit permit ip any any', option_b: 'Implicit deny ip any any', option_c: 'บันทึก Packet ที่ไม่ตรงเงื่อนไขทั้งหมดลง Syslog', option_d: 'ส่งต่อไปยัง Default Gateway' },
-};
-
-export function localizeAssessmentQuestion(question: AssessmentQuestion, language: Language): AssessmentQuestion {
-  return language === 'th' && assessmentThai[question.id] ? { ...question, ...assessmentThai[question.id] } : question;
 }
 
 const thaiCategoryLabels: Record<string, string> = {

@@ -588,16 +588,6 @@ export interface CategoryProgress {
   percentage: number;
 }
 
-export interface AssessmentQuestion {
-  id: number;
-  category: string;
-  question: string;
-  option_a: string;
-  option_b: string;
-  option_c: string;
-  option_d: string;
-}
-
 export interface AssessmentResult {
   pretest: { score: number; completedAt: string } | null;
   posttest: { score: number; completedAt: string } | null;
