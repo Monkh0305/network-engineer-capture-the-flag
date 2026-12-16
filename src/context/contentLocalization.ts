@@ -30,6 +30,23 @@ const missionTitleThai: Record<number, string> = {
   12: 'ภารกิจ 12 — การตรวจสอบและแก้ไขปัญหาเครือข่ายองค์กร',
 };
 
+// Seeded mission titles are stored in Thai (server/db.ts canonicalMissionTitles); description, scenario, questions and hints are seeded in English.
+const missionTitleEnglish: Record<number, string> = {
+  1: 'Mission 01 — Cable Connectivity',
+  2: 'Mission 02 — IP Address and Subnet Configuration',
+  3: 'Mission 03 — Subnet Mask Configuration',
+  4: 'Mission 04 — Default Gateway Configuration',
+  5: 'Mission 05 — Switch Port Management',
+  6: 'Mission 06 — VLAN Configuration',
+  7: 'Mission 07 — VLAN Trunking Configuration',
+  8: 'Mission 08 — Static Routing',
+  9: 'Mission 09 — OSPF Routing',
+  10: 'Mission 10 — DHCP Service',
+  11: 'Mission 11 — DNS Service',
+  12: 'Mission 12 — Enterprise Network Troubleshooting',
+};
+const hasThaiScript = (value: string | undefined) => !!value && /[฀-๿]/.test(value);
+
 const missionThai: Record<number, MissionThai> = {
   1: { title: 'ภารกิจ 01 — สายสัญญาณขาดการเชื่อมต่อ', description: 'เครื่องคอมพิวเตอร์ในฝ่ายบัญชีไม่สามารถเชื่อมต่อกับ Switch ภายในได้หลังจากมีการย้ายโต๊ะทำงาน', difficulty: 'ง่าย', category: 'พื้นฐานเครือข่าย', stage_name: 'พื้นฐานเครือข่าย', estimated_time: '15 นาที', department: 'ฝ่ายบัญชีและเงินเดือน', reported_time: 'วันนี้ 09:15 น.', priority: 'สูง', scenario_text: 'ผู้ใช้ในฝ่ายบัญชีแจ้งว่าไฟสถานะการเชื่อมต่อของ PC-01 เป็นสีแดง ไม่สามารถ ping ไปยัง Default Gateway หรือใช้บริการภายในได้ โดยมีการเปลี่ยนสายสัญญาณระหว่างการจัดวางโต๊ะใหม่', checklists: ['ตรวจสอบไฟสถานะ NIC ของ PC-01', 'ตรวจสอบสายระหว่าง PC-01 กับพอร์ต FastEthernet0/1 ของ Switch', 'ใช้คำสั่ง show interfaces fastethernet 0/1 เพื่อตรวจสอบ Line Protocol และสัญญาณ', 'ตรวจสอบป้ายกำกับ Patch Panel ให้ตรงกับพอร์ตบน Switch'] },
   2: { title: 'ภารกิจ 02 — Subnet ไม่ตรงกันและ IP ผิดเครือข่าย', description: 'เครื่องของผู้รับเหมาถูกกำหนด Static IP ผิดช่วงเครือข่าย ทำให้ติดต่อ Default Gateway ผ่าน ARP ไม่ได้', difficulty: 'ง่าย', category: 'การกำหนด IP', stage_name: 'พื้นฐานเครือข่าย', estimated_time: '18 นาที', department: 'ห้องปฏิบัติการวิศวกรรม', reported_time: 'วันนี้ 10:30 น.', priority: 'ปานกลาง', scenario_text: 'ช่างเครือข่ายที่เข้ามาปฏิบัติงานไม่สามารถเข้าถึงคลังไฟล์ของห้องปฏิบัติการได้ แม้ไฟสถานะเครือข่ายเป็นสีเขียว แต่การ ping ไปยัง Gateway 192.168.10.1 แสดงข้อความ Destination Host Unreachable', checklists: ['ตรวจสอบค่า IP ของเครื่องผู้รับเหมาด้วย ipconfig /all', 'เปรียบเทียบ Subnet ของเครื่องกับ IP บน Interface Gig0/0 ของ R1', 'วิเคราะห์สาเหตุที่ ARP Request สำหรับ 192.168.10.1 ทำงานในเครือข่ายนี้ไม่ได้', 'กำหนด Static IPv4 ให้อยู่ในช่วง 192.168.10.0/24'] },
@@ -46,7 +63,7 @@ const missionThai: Record<number, MissionThai> = {
 };
 
 export function getCompetitionMissionTranslation(missionId: number, language: Language) {
-  if (language !== 'th') return null;
+  if (language !== 'th') return missionTitleEnglish[missionId] ? { title: missionTitleEnglish[missionId] } : null;
   const mission = missionThai[missionId];
   if (!mission) return null;
   return {
@@ -59,7 +76,8 @@ export function getCompetitionMissionTranslation(missionId: number, language: La
 }
 
 export function localizeMission(mission: Mission, language: Language): Mission {
-  if (language !== 'th' || !missionThai[mission.id]) return mission;
+  if (language !== 'th') return missionTitleEnglish[mission.id] && hasThaiScript(mission.title) ? { ...mission, title: missionTitleEnglish[mission.id] } : mission;
+  if (!missionThai[mission.id]) return mission;
   const th = missionThai[mission.id];
   const replacements: Array<[string, string]> = [
     ['Accounting & Payroll', 'ฝ่ายบัญชีและเงินเดือน'], ['Software Engineering', 'ฝ่ายพัฒนาซอฟต์แวร์'],
