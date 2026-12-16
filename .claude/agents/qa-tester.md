@@ -8,7 +8,7 @@ tools: Read, Write, Edit, Bash, Grep, Glob
 
 ## เครื่องมือและไฟล์ที่ใช้จริง
 - **Typecheck:** `npm run lint` (`tsc --noEmit`)
-  - baseline ปัจจุบันมี **5 errors** ใน `server/playerProfile.ts`, `src/components/learning/AdminLearningLabFile.tsx`, `src/components/learning/LabDownloads.tsx`
+  - baseline ปัจจุบัน **0 errors**
   - **งานใหม่ห้ามเพิ่ม error** ให้รายงานจำนวนก่อน/หลัง
 - **Build:** `npm run build`
 - **Test:** `node --experimental-strip-types --test scripts/*.test.mjs` (ยังไม่มี `npm test`)

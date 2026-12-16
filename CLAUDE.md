@@ -21,7 +21,7 @@ npm install
 npm run dev          # Vite :3000 + mount Express apiRouter ใน dev server (vite.config.ts)
 npm run build        # vite build → dist/
 npm start            # node --experimental-strip-types server.ts (ต้อง build ก่อน)
-npm run lint         # tsc --noEmit  ⚠ ตอนนี้มี 2 errors (ดู audit) ห้ามเพิ่ม error ใหม่
+npm run lint         # tsc --noEmit  ต้องเป็น 0 errors
 npm run db:check     # ตรวจการเชื่อมต่อ DB/Supabase/Gemini
 node --experimental-strip-types --test scripts/*.test.mjs   # test ทั้งหมด (ยังไม่มี npm test)
 docker compose up -d # PostgreSQL 16 สำหรับ dev (schema จาก supabase/schema.sql)
@@ -126,6 +126,6 @@ DESIGN.md, PRODUCT.md # design system และ product brief
 ## ปัญหาที่รู้แล้ว (อย่าทำให้แย่ลง)
 - **Flag:** `target_flag` ถูกส่งไป client หลังทำภารกิจเสร็จ และใช้ flag ซ้ำในห้องแข่งขัน
 - **RLS:** Supabase เปิด RLS ไม่ครบ
-- **Lint:** `tsc` มี 2 errors (`server/playerProfile.ts`: `roomState` ไม่ได้ export, `src/components/learning/AdminLearningLabFile.tsx` ซึ่งมีแผนจะลบ)
+- **Lint:** `tsc` ผ่านแล้ว (0 errors) ห้ามเพิ่ม error ใหม่
 - **Schema:** `learning_module_progress` ไม่มีใน `supabase/schema.sql`
-- **หน้าที่ไม่ได้ผูก route:** `src/pages/AssessmentPage.tsx` และ `src/pages/admin/AdminAssessmentsPage.tsx`
+- **หน้าที่ไม่ได้ผูก route:** `src/pages/admin/AdminAssessmentsPage.tsx` (จัดการคลังข้อสอบ ควรผูกเมนู admin)

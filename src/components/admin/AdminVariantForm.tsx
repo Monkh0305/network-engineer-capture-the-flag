@@ -63,7 +63,7 @@ export const AdminVariantForm: React.FC<AdminVariantFormProps> = ({ missionId, v
     if (!variant && !trimmedFlag) nextErrors.flag = tr('ต้องกำหนด flag เมื่อสร้าง variant ใหม่', 'A flag is required for a new variant.');
     else if (trimmedFlag && !FLAG_FORMAT.test(trimmedFlag)) nextErrors.flag = tr('flag ต้องอยู่ในรูปแบบ FLAG{...} ไม่มีช่องว่าง (1-120 ตัวอักษรในวงเล็บ)', 'The flag must look like FLAG{...} with no spaces (1-120 characters inside).');
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
+    if (Object.keys(nextErrors).length) { setFlag(''); return; }
     const input: AdminVariantInput = { name: trimmedName, description: description.trim(), scenarioText: scenarioText.trim(), topology, checklists, isActive };
     if (!variant) input.missionId = missionId;
     if (trimmedFlag) input.flag = trimmedFlag;
