@@ -1,6 +1,6 @@
 import {
   Activity, Award, ChartNoAxesCombined,
-  Download, FileBarChart, LayoutDashboard, Map, Settings, Target, Users,
+  Download, FileBarChart, GitFork, LayoutDashboard, Map, Settings, Target, Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { Language } from '../../context/LanguageContext';
@@ -21,6 +21,7 @@ export const adminNavItems: AdminNavItem[] = [
   { path: '/admin/learning-paths', label: { th: 'การเรียนรู้', en: 'Learning' }, description: { th: 'จัดการบทเรียนและลำดับการเรียนรู้', en: 'Organize learning modules and sequence' }, icon: Map, group: 'management' },
   { path: '/admin/missions', label: { th: 'การแข่งขัน', en: 'Missions' }, description: { th: 'จัดการเนื้อหาและลำดับภารกิจ', en: 'Manage mission content and ordering' }, icon: Target, group: 'management' },
   { path: '/admin/packet-tracer', label: { th: 'แล็บ Packet Tracer', en: 'Packet Tracer Labs' }, description: { th: 'จัดการไฟล์แล็บสำหรับภารกิจ', en: 'Manage mission lab files' }, icon: Download, group: 'management' },
+  { path: '/admin/variants', label: { th: 'Variant ภารกิจ', en: 'Mission Variants' }, description: { th: 'จัดการ variant กันการลอก flag และตรวจการส่ง flag', en: 'Manage anti-cheat variants and review flag submissions' }, icon: GitFork, group: 'management' },
   { path: '/admin/achievements', label: { th: 'เหรียญเกียรติยศ', en: 'Achievements' }, description: { th: 'กำหนดเหรียญและเงื่อนไขการได้รับ', en: 'Configure badges and unlock rules' }, icon: Award, group: 'management' },
   { path: '/admin/analytics', label: { th: 'การวิเคราะห์การเรียนรู้', en: 'Learning Analytics' }, description: { th: 'วิเคราะห์ประสิทธิผลของการเรียน', en: 'Analyze learning effectiveness' }, icon: ChartNoAxesCombined, group: 'research' },
   { path: '/admin/reports', label: { th: 'รายงาน', en: 'Reports' }, description: { th: 'ตรวจสอบรายงานสำหรับงานวิจัย', en: 'Review research-oriented reports' }, icon: FileBarChart, group: 'research' },

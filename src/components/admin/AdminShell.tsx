@@ -8,6 +8,7 @@ import { AdminUserDetailPage } from '../../pages/admin/AdminUserDetailPage';
 import { AdminMissionsPage } from '../../pages/admin/AdminMissionsPage';
 import { AdminMissionEditorPage } from '../../pages/admin/AdminMissionEditorPage';
 import { AdminPacketTracerPage } from '../../pages/admin/AdminPacketTracerPage';
+import { AdminVariantsPage } from '../../pages/admin/AdminVariantsPage';
 import { AdminLearningPathsPage } from '../../pages/admin/AdminLearningPathsPage';
 import { AdminAchievementsPage } from '../../pages/admin/AdminAchievementsPage';
 import { AdminAnalyticsPage } from '../../pages/admin/AdminAnalyticsPage';
@@ -79,12 +80,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({ user, theme, onToggleThe
             <Route path="/admin/missions/new" element={<AdminMissionEditorPage />} />
             <Route path="/admin/missions/:id/edit" element={<AdminMissionEditorPage />} />
             <Route path="/admin/packet-tracer" element={<AdminPacketTracerPage />} />
+            <Route path="/admin/variants" element={<AdminVariantsPage />} />
             <Route path="/admin/learning-paths" element={<AdminLearningPathsPage />} />
             <Route path="/admin/achievements" element={<AdminAchievementsPage />} />
             <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
             <Route path="/admin/reports" element={<AdminReportsPage />} />
             <Route path="/admin/activity" element={<AdminActivityPage />} />
-            {adminNavItems.filter((item) => !['/admin', '/admin/users', '/admin/missions', '/admin/packet-tracer', '/admin/learning-paths', '/admin/achievements', '/admin/analytics', '/admin/reports', '/admin/activity'].includes(item.path)).map((item) => (
+            {adminNavItems.filter((item) => !['/admin', '/admin/users', '/admin/missions', '/admin/packet-tracer', '/admin/variants', '/admin/learning-paths', '/admin/achievements', '/admin/analytics', '/admin/reports', '/admin/activity'].includes(item.path)).map((item) => (
               <React.Fragment key={item.path}>
                 <Route path={`${item.path}/*`} element={<AdminPlaceholderPage title={item.label} description={item.description} icon={item.icon} isSettings={item.path === '/admin/settings'} />} />
               </React.Fragment>

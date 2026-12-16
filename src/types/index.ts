@@ -639,3 +639,65 @@ export interface ModuleAssessmentStatus {
   posttest: { done: boolean; firstScore: number | null; attempts: number } | null;
 }
 export interface ModuleAssessmentStatusResponse { modules: ModuleAssessmentStatus[] }
+
+/** Admin view of a mission variant (api-contract 10A.3). Never contains the flag or its hash. */
+export interface AdminVariant {
+  id: number;
+  missionId: number;
+  missionTitle: string;
+  name: string;
+  description: string;
+  scenarioText: string;
+  topology: Record<string, unknown> | null;
+  checklists: unknown[];
+  isActive: boolean;
+  hasFlag: boolean;
+  pkaFilename: string | null;
+  pkaFileSize: number | null;
+  pkaUploadedAt: string | null;
+  assignmentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+/** Create/update body. `flag` omitted on update keeps the stored hash. */
+export interface AdminVariantInput {
+  missionId?: number;
+  name: string;
+  description: string;
+  scenarioText: string;
+  topology: Record<string, unknown>;
+  checklists: unknown[];
+  isActive: boolean;
+  flag?: string;
+}
+export type AdminFlagSubmissionResult = 'correct' | 'incorrect' | 'other_variant';
+export interface AdminFlagSubmission {
+  id: number;
+  userId: number;
+  username: string;
+  missionId: number;
+  missionTitle: string;
+  variantId: number | null;
+  variantName: string | null;
+  matchedVariantId: number | null;
+  matchedVariantName: string | null;
+  roomId: number | null;
+  roomCode: string | null;
+  result: AdminFlagSubmissionResult;
+  submittedAt: string;
+}
+export interface AdminFlagSubmissionsResponse { submissions: AdminFlagSubmission[]; total: number; page: number; pageSize: number }
+export interface AdminDisqualification {
+  id: number;
+  roomId: number;
+  roomCode: string;
+  userId: number;
+  username: string;
+  missionId: number | null;
+  missionTitle: string | null;
+  assignedVariantId: number | null;
+  submittedVariantId: number | null;
+  reason: string;
+  createdAt: string;
+}
+export interface AdminRevokeDisqualificationResponse { success: boolean; memberStatus: 'active' | 'finished'; roomReopened: boolean }

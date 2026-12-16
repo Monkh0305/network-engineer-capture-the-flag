@@ -12,6 +12,7 @@ tmp/
 .tmp-*
 network_ctf.db
 storage/packet-tracer-labs/
+storage/learning-labs/
 .DS_Store
 *.log
 .env*

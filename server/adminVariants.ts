@@ -91,7 +91,7 @@ adminVariantsRouter.get('/', (req, res) => {
 
 adminVariantsRouter.get('/submissions', (req, res) => {
   try {
-    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const page = Math.min(10000, Math.max(1, Math.floor(Number(req.query.page) || 1)));
     const pageSize = Math.min(200, Math.max(1, Math.floor(Number(req.query.pageSize) || 50)));
     const clauses: string[] = []; const params: Array<string | number> = [];
     for (const [key, column] of [['missionId', 'f.mission_id'], ['roomId', 'f.room_id'], ['userId', 'f.user_id']] as const) {

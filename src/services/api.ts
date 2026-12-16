@@ -8,7 +8,8 @@ import {
   AdminReportsData, AdminReportOptions, AdminActivityResponse, CompetitionMission,
   CompetitionRoomState, CompetitionQuestion, CompetitionHint, ModuleAssessmentPhase, ModuleAssessmentOption,
   ModuleAssessmentResponse, ModuleAssessmentSubmitResponse, ModuleAssessmentResults, LearningLabFile,
-  ModuleAssessmentStatusResponse
+  ModuleAssessmentStatusResponse, AdminVariant, AdminVariantInput, AdminFlagSubmissionsResponse,
+  AdminDisqualification, AdminRevokeDisqualificationResponse
 } from '../types';
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -233,6 +234,55 @@ export const api = {
 
   async removeAdminPacketTracerLab(missionId: number): Promise<{ success: boolean }> {
     return request(`/api/admin/packet-tracer/${missionId}`, { method: 'DELETE' });
+  },
+
+  // Mission variants (api-contract 10A.3). The flag is write-only: responses carry hasFlag only.
+  async getAdminVariants(missionId?: number): Promise<{ variants: AdminVariant[] }> {
+    return request(`/api/admin/variants${missionId ? `?missionId=${missionId}` : ''}`);
+  },
+
+  async createAdminVariant(input: AdminVariantInput): Promise<{ variant: AdminVariant }> {
+    return request('/api/admin/variants', { method: 'POST', body: JSON.stringify(input) });
+  },
+
+  async updateAdminVariant(id: number, input: AdminVariantInput): Promise<{ variant: AdminVariant }> {
+    return request(`/api/admin/variants/${id}`, { method: 'PUT', body: JSON.stringify(input) });
+  },
+
+  async deleteAdminVariant(id: number): Promise<{ success: boolean }> {
+    return request(`/api/admin/variants/${id}`, { method: 'DELETE' });
+  },
+
+  async uploadAdminVariantPka(id: number, file: File): Promise<{ variant: AdminVariant; replaced: boolean }> {
+    const form = new FormData();
+    form.append('file', file);
+    const response = await fetch(apiUrl(`/api/admin/variants/${id}/pka`), {
+      method: 'POST', body: form, credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error(data.error || `HTTP error ${response.status}`), { status: response.status });
+    return data;
+  },
+
+  getAdminVariantPkaUrl(id: number): string {
+    return apiUrl(`/api/admin/variants/${id}/pka`);
+  },
+
+  async deleteAdminVariantPka(id: number): Promise<{ success: boolean }> {
+    return request(`/api/admin/variants/${id}/pka`, { method: 'DELETE' });
+  },
+
+  async getAdminFlagSubmissions(params: Record<string, string | number>): Promise<AdminFlagSubmissionsResponse> {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '').map(([key, value]) => [key, String(value)]));
+    return request(`/api/admin/variants/submissions?${query.toString()}`);
+  },
+
+  async getAdminDisqualifications(roomId?: number): Promise<{ disqualifications: AdminDisqualification[] }> {
+    return request(`/api/admin/variants/disqualifications${roomId ? `?roomId=${roomId}` : ''}`);
+  },
+
+  async revokeAdminDisqualification(id: number): Promise<AdminRevokeDisqualificationResponse> {
+    return request(`/api/admin/variants/disqualifications/${id}`, { method: 'DELETE' });
   },
 
   async getAdminLearningPaths(): Promise<AdminLearningPathsResponse> {
