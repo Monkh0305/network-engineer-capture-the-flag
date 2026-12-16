@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from './db.ts';
 import type { DatabaseLike } from './postgres.ts';
+import { parsePagination } from './pagination.ts';
 
 export const adminReportsRouter = Router();
 
@@ -137,8 +138,7 @@ function sanitizedMetadata(raw: string | null): Record<string, unknown> | null {
 }
 
 export function buildAdminActivity(query: Record<string, unknown>, database: DatabaseLike = db) {
-  const page = Math.max(1, Number.parseInt(String(query.page || 1), 10) || 1);
-  const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(query.pageSize || 20), 10) || 20));
+  const { page, pageSize, offset } = parsePagination(query, 20);
   const search = String(query.search || '').trim();
   const eventType = String(query.eventType || '').trim();
   const userId = positiveId(query.userId);
@@ -163,7 +163,7 @@ export function buildAdminActivity(query: Record<string, unknown>, database: Dat
     LEFT JOIN users target ON activity.entity_type='user' AND target.id=activity.entity_id
     LEFT JOIN assessments assessment ON activity.entity_type='assessment' AND assessment.id=activity.entity_id
     LEFT JOIN questions question ON activity.entity_type='question' AND question.id=activity.entity_id
-    ${where} ORDER BY activity.created_at DESC,activity.id DESC LIMIT ? OFFSET ?`).all(...params,pageSize,(page-1)*pageSize) as any[];
+    ${where} ORDER BY activity.created_at DESC,activity.id DESC LIMIT ? OFFSET ?`).all(...params,pageSize,offset) as any[];
   return {
     logs: rows.map(({ metadata, ...row }) => ({ ...row, details: sanitizedMetadata(metadata) })),
     pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total/pageSize)) },

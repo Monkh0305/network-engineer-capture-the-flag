@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { closeStaleLearningSessions, endOpenLearningSession, logActivity } from './activity.ts';
 import { getAuthenticatedUser } from './auth.ts';
 import { db } from './db.ts';
+import { parsePagination } from './pagination.ts';
 import { createSessionToken, hashSessionToken } from './security.ts';
 
 export const adminUsersRouter = Router();
@@ -39,8 +40,7 @@ function getTargetUser(id: number) {
 adminUsersRouter.get('/', (req, res) => {
   try {
     closeStaleLearningSessions();
-    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(req.query.pageSize || '10'), 10) || 10));
+    const { page, pageSize, offset } = parsePagination(req.query, 10);
     const search = String(req.query.search || '').trim();
     const role = req.query.role === 'admin' || req.query.role === 'user' ? String(req.query.role) : 'all';
     const status = req.query.status === 'active' || req.query.status === 'inactive' ? String(req.query.status) : 'all';
@@ -84,7 +84,7 @@ adminUsersRouter.get('/', (req, res) => {
       ${where}
       ORDER BY ${sortColumns[sortBy]} ${sortOrder}, user.id ASC
       LIMIT ? OFFSET ?
-    `).all(...parameters, pageSize, (page - 1) * pageSize);
+    `).all(...parameters, pageSize, offset);
 
     res.json({ users, pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) } });
   } catch (error: any) {

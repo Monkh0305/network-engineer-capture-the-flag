@@ -3,6 +3,7 @@ import { db } from './db.ts';
 import { deleteStoredLabFile, getStoredLabForMission } from './adminPacketTracer.ts';
 import { logActivity } from './activity.ts';
 import { getAuthenticatedUser } from './auth.ts';
+import { parsePagination } from './pagination.ts';
 
 export const adminMissionsRouter = Router();
 
@@ -74,8 +75,7 @@ function missionValues(body: any) {
 
 adminMissionsRouter.get('/', (req, res) => {
   try {
-    const page = Math.max(1, Number.parseInt(String(req.query.page || 1), 10) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number.parseInt(String(req.query.pageSize || 10), 10) || 10));
+    const { page, pageSize, offset } = parsePagination(req.query, 10);
     const search = String(req.query.search || '').trim();
     const category = categories.has(String(req.query.category)) ? String(req.query.category) : 'all';
     const difficulty = difficulties.has(String(req.query.difficulty)) ? String(req.query.difficulty) : 'all';
@@ -93,7 +93,7 @@ adminMissionsRouter.get('/', (req, res) => {
     const missions = db.prepare(`SELECT ${missionSelect},
       (SELECT COUNT(*) FROM mission_tasks task WHERE task.mission_id = missions.id) AS taskCount
       FROM missions ${where} ORDER BY ${sortColumns[sortBy]} ${sortOrder}, id ASC LIMIT ? OFFSET ?
-    `).all(...parameters, pageSize, (page - 1) * pageSize);
+    `).all(...parameters, pageSize, offset);
     res.json({ missions, filters: { categories: [...categories] }, pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) } });
   } catch (error: any) { res.status(500).json({ error: error.message }); }
 });

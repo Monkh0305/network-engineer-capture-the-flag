@@ -19,7 +19,7 @@ import { assignVariant, checkVariantFlag, getAssignedVariant, logFlagSubmission,
 import { FlagConfigError, normalizeFlag } from './flags.ts';
 import { MODULE_ID_PATTERN } from './moduleAssessments.ts';
 import type { ActivityEventType } from './activity.ts';
-import { allowFlagSubmission } from './rate-limit.ts';
+import { allowFlagSubmission, allowRateLimited } from './rate-limit.ts';
 import { adminLearningPathsRouter } from './adminLearningPaths.ts';
 import { adminAchievementsRouter } from './adminAchievements.ts';
 import { adminAssessmentsRouter } from './adminAssessments.ts';
@@ -345,25 +345,11 @@ apiRouter.post('/api/auth/reset-password', async (req, res) => {
 });
 
 // Small in-memory limiter for reset emails. Supabase Auth also rate-limits recovery emails.
-const passwordResetRequests = new Map<string, number[]>();
 const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
 const PASSWORD_RESET_MAX_REQUESTS = 5;
 
 function allowPasswordResetRequest(key: string): boolean {
-  const now = Date.now();
-  const recent = (passwordResetRequests.get(key) || []).filter((time) => now - time < PASSWORD_RESET_WINDOW_MS);
-  if (recent.length >= PASSWORD_RESET_MAX_REQUESTS) {
-    passwordResetRequests.set(key, recent);
-    return false;
-  }
-  recent.push(now);
-  passwordResetRequests.set(key, recent);
-  if (passwordResetRequests.size > 5000) {
-    for (const [entryKey, times] of passwordResetRequests) {
-      if (times.every((time) => now - time >= PASSWORD_RESET_WINDOW_MS)) passwordResetRequests.delete(entryKey);
-    }
-  }
-  return true;
+  return allowRateLimited(`reset:${key}`, PASSWORD_RESET_MAX_REQUESTS, PASSWORD_RESET_WINDOW_MS);
 }
 
 // The recovery link must return to a URL listed exactly in Supabase Auth > URL Configuration > Redirect URLs.

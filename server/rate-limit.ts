@@ -1,5 +1,5 @@
-// Small in-memory sliding-window limiter (same approach as the password reset
-// limiter in server/api.ts). On Netlify each function instance keeps its own
+// Small in-memory sliding-window limiter, shared by flag submissions (`flag:`)
+// and password reset requests (`reset:`). On Netlify each function instance keeps its own
 // map, so this slows down brute force but is not a global guarantee.
 const buckets = new Map<string, number[]>();
 
