@@ -1,6 +1,6 @@
 import express from 'express';
 import serverless from 'serverless-http';
-import { apiRouter } from '../../server/api.ts';
+import { apiErrorHandler, apiRouter } from '../../server/api.ts';
 import { checkDatabaseHealth, databaseProvider } from '../../server/database-provider.ts';
 
 const app = express();
@@ -17,5 +17,6 @@ app.get(['/health', '/api/health'], async (_req, res) => {
   });
 });
 app.use(apiRouter);
+app.use(apiErrorHandler);
 
 export const handler = serverless(app);

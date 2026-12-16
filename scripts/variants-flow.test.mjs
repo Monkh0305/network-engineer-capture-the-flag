@@ -19,13 +19,14 @@ const {apiRouter}=await import('../server/api.ts');
 const {createSession}=await import('../server/auth.ts');
 const {resetRateLimits}=await import('../server/rate-limit.ts');
 
-const names=['learner-a','learner-b','admin-c','learner-d'];
+// HOST only manages competition rooms; hosts never compete (api-contract 7).
+const names=['learner-a','learner-b','admin-c','learner-d','host-e'];
 const cookies=names.map((name,index)=>{
  const id=Number(db.prepare('INSERT INTO users(username,email,password_hash,created_at) VALUES(?,?,?,?)').run(`vf-${name}`,`vf-${name}@example.test`,'unused',new Date().toISOString()).lastInsertRowid);
  if(index===2)db.prepare("UPDATE users SET role='admin' WHERE id=?").run(id);
  return `network_ctf_session=${createSession(id)}`;
 });
-const [A,B,ADMIN,D]=[0,1,2,3];
+const [A,B,ADMIN,D,HOST]=[0,1,2,3,4];
 const app=express();app.use(express.json(),apiRouter);
 const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
 const base=`http://127.0.0.1:${server.address().port}`;
@@ -124,9 +125,9 @@ test('competition rooms require at least 2 active variants per mission',async()=
 
 test('competition: own variant scores, legacy and own practice flags are incorrect, unknown variant disqualifies, admin can revoke',async()=>{
  resetRateLimits();
- const created=await request(A,'/api/competitions/rooms','POST',{missionIds:[variantMission.id],durationMinutes:10});
+ const created=await request(HOST,'/api/competitions/rooms','POST',{missionIds:[variantMission.id],durationMinutes:10});
  assert.equal(created.status,201,created.text);const code=created.data.room.code;const roomId=created.data.room.id;
- for(const user of [B,D])assert.equal((await request(user,`/api/competitions/rooms/${code}/join`,'POST')).status,200);
+ for(const user of [A,B,D])assert.equal((await request(user,`/api/competitions/rooms/${code}/join`,'POST')).status,200);
  db.prepare("UPDATE competition_rooms SET status='running',started_at=? WHERE code=?").run(new Date(Date.now()-1000).toISOString(),code);
  const practiceA=Number(db.prepare('SELECT variant_id FROM variant_assignments WHERE user_id=(SELECT id FROM users WHERE username=?) AND mission_id=? AND room_id IS NULL').get('vf-learner-a',variantMission.id).variant_id);
  const variantA=await request(A,`/api/competitions/rooms/${code}/missions/${variantMission.id}/variant`);
@@ -147,7 +148,7 @@ test('competition: own variant scores, legacy and own practice flags are incorre
  const again=await request(B,flagRoute,'POST',{missionId:variantMission.id,flag:variantFlag[variantB.data.variant.id]});
  assert.equal(again.status,403);assert.equal(again.data.error,'COMPETITION_DISQUALIFIED');
  assert.equal(Number(db.prepare('SELECT COUNT(*) AS count FROM competition_disqualifications WHERE room_id=?').get(roomId).count),1);
- const state=await request(D,`/api/competitions/rooms/${code}`);
+ const state=await request(HOST,`/api/competitions/rooms/${code}`); // live member statuses are host-only
  assert.equal(state.data.members.find(member=>member.username==='vf-learner-b').status,'disqualified');
  assert.equal(state.data.members.find(member=>member.username==='vf-learner-a').status,'finished');
  const dq=await request(ADMIN,`/api/admin/variants/disqualifications?roomId=${roomId}`);
@@ -172,8 +173,9 @@ test('revoking the last active member reopens an all_finished room only while ti
   cookies.push(`network_ctf_session=${createSession(id)}`);return cookies.length-1;
  };
  async function soloDisqualified(user){
-  const created=await request(user,'/api/competitions/rooms','POST',{missionIds:[variantMission.id],durationMinutes:10});
+  const created=await request(HOST,'/api/competitions/rooms','POST',{missionIds:[variantMission.id],durationMinutes:10});
   assert.equal(created.status,201,created.text);const code=created.data.room.code;const roomId=created.data.room.id;
+  assert.equal((await request(user,`/api/competitions/rooms/${code}/join`,'POST')).status,200);
   db.prepare("UPDATE competition_rooms SET status='running',started_at=? WHERE id=?").run(new Date(Date.now()-1000).toISOString(),roomId);
   const mine=(await request(user,`/api/competitions/rooms/${code}/missions/${variantMission.id}/variant`)).data.variant.id;
   const other=Object.keys(variantFlag).map(Number).find(id=>id!==mine);

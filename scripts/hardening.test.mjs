@@ -13,7 +13,7 @@ process.env.SUPABASE_DATABASE_URL = '';
 process.chdir(directory);
 const { db, initDatabase } = await import('../server/db.ts');
 initDatabase();
-const { apiRouter } = await import('../server/api.ts');
+const { apiRouter, apiErrorHandler } = await import('../server/api.ts');
 const { createSession } = await import('../server/auth.ts');
 const { allowRateLimited, resetRateLimits } = await import('../server/rate-limit.ts');
 const cookies = ['hardening-learner', 'hardening-admin'].map((name, index) => {
@@ -24,6 +24,7 @@ const cookies = ['hardening-learner', 'hardening-admin'].map((name, index) => {
 });
 const app = express();
 app.use(express.json(), apiRouter);
+app.use(apiErrorHandler); // same app-level order as server.ts / netlify / vite
 const server = app.listen(0, '127.0.0.1');
 await new Promise(resolve => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -47,11 +48,12 @@ test('rate-limit sweep keeps buckets that are still inside their own window', ()
 
 test('profile update strips control/bidi characters and is rate limited', async () => {
   resetRateLimits();
-  const saved = await putProfile({ displayName: 'Safe‮Name\u0007', bio: 'x⁦y\u0000', avatar: null });
+  const saved = await putProfile({ displayName: 'Safe\u202EName\u0007\u200B', bio: 'x\u2066y\u0000\r\nline\n\n\n\nend\u200B', avatar: null });
   assert.equal(saved.status, 200);
   const body = await saved.json();
   assert.equal(body.profile.displayName, 'SafeName');
-  assert.equal(body.profile.bio, 'xy');
+  // Bio keeps (normalized, capped) newlines but drops other control/format characters.
+  assert.equal(body.profile.bio, 'xy\nline\n\nend');
   const statuses = [];
   for (let index = 0; index < 10; index += 1) statuses.push((await putProfile({ displayName: 'Player', bio: '', avatar: null })).status);
   assert.deepEqual(statuses.filter(status => status === 429).length, 1);
@@ -65,6 +67,14 @@ test('lesson upload returns safe validation messages only', async () => {
   const response = await fetch(`${base}/api/learning/labs/01/file`, { method: 'PUT', headers: { Cookie: cookies[1] }, body: form });
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: 'Only safe .pkt or .pka filenames are allowed' });
+});
+
+test('malformed JSON bodies get a generic 400 without a stack trace', async () => {
+  const response = await fetch(`${base}/api/competitions/profile`, { method: 'PUT', headers: { Cookie: cookies[0], 'Content-Type': 'application/json' }, body: '{"displayName":' });
+  assert.equal(response.status, 400);
+  const text = await response.text();
+  assert.deepEqual(JSON.parse(text), { error: 'Invalid request' });
+  assert.doesNotMatch(text, /SyntaxError|at .*\(|node_modules/);
 });
 
 after(async () => {

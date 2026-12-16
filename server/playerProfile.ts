@@ -16,8 +16,11 @@ export function profile(user: { id: number; username: string }): { displayName: 
   return db.prepare('SELECT display_name AS displayName,bio,avatar_data AS avatar FROM user_profiles WHERE user_id=?').get(user.id) as { displayName: string; bio: string; avatar: string | null } | undefined
     || { displayName: user.username, bio: '', avatar: null };
 }
-// Control characters and bidi overrides/isolates could spoof how a name renders to others.
-const unsafeText = /[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu;
+// Control and format characters (incl. bidi overrides/isolates, zero-width) could spoof how text renders to others.
+const unsafeNameText = /[\p{Cc}\p{Cf}]/gu;
+// Bio keeps line breaks: \r\n becomes \n, other control/format characters are removed, at most 2 newlines in a row.
+const unsafeBioText = /[\p{Cf}]|[^\P{Cc}\n]/gu;
+const cleanBio = (value: string) => value.replace(/\r\n?/g, '\n').replace(unsafeBioText, '').replace(/\n{3,}/g, '\n\n');
 const PROFILE_UPDATES_PER_MINUTE = 10;
 playerProfileRouter.get('/profile', (req, res) => {
   try {
@@ -54,8 +57,8 @@ playerProfileRouter.put('/profile', (req, res) => {
   const user = getAuthenticatedUser(req);
   if (!allowRateLimited(`profile:${user.id}`, PROFILE_UPDATES_PER_MINUTE, 60 * 1000)) return res.status(429).json({ error: 'Too many profile updates. Please try again later.' });
   const { avatar } = req.body;
-  const displayName = typeof req.body.displayName === 'string' ? req.body.displayName.replace(unsafeText, '') : req.body.displayName;
-  const bio = typeof req.body.bio === 'string' ? req.body.bio.replace(unsafeText, '') : req.body.bio;
+  const displayName = typeof req.body.displayName === 'string' ? req.body.displayName.replace(unsafeNameText, '') : req.body.displayName;
+  const bio = typeof req.body.bio === 'string' ? cleanBio(req.body.bio) : req.body.bio;
   if (typeof displayName !== 'string' || !displayName.trim() || displayName.trim().length > 40 || typeof bio !== 'string' || bio.length > 200) {
     return res.status(400).json({ error: 'Name must be 1–40 characters and bio at most 200 characters' });
   }

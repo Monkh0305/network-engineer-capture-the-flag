@@ -496,23 +496,25 @@ export interface CompetitionMission {
   activeVariantCount?: number;
 }
 
+// While results are hidden, other players' rows carry only userId, username, joinedAt, isBot,
+// avatar, isCurrentUser and a coarse status; progress fields below are then absent.
 export interface CompetitionMember {
   userId: number;
   username: string;
   joinedAt: string;
-  finishedAt: string | null;
-  correctCount: number;
-  hintsUsed: number;
-  elapsedMs: number | null;
+  finishedAt?: string | null;
+  correctCount?: number;
+  hintsUsed?: number;
+  elapsedMs?: number | null;
   /** Hidden from players until the room has ended (the host always receives it). */
   score?: number;
   /** Hidden from players until the room has ended; equal standings share a rank. */
   rank?: number;
   isCurrentUser: boolean;
   isBot: number;
-  status: 'active' | 'finished' | 'left';
-  lastSolvedAt: string | null;
-  solvedCount: number;
+  status: 'active' | 'finished' | 'left' | 'disqualified';
+  lastSolvedAt?: string | null;
+  solvedCount?: number;
   botDifficulty?: 'easy' | 'medium' | 'hard';
   avatar?: 'router' | 'switch' | 'server' | 'packet' | 'terminal' | 'node';
 }

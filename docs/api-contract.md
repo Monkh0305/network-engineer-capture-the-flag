@@ -21,7 +21,7 @@
 | Auth | ใช้ cookie `network_ctf_session` (httpOnly, SameSite=lax หรือ none เมื่อ `CROSS_SITE_COOKIES=true`, อายุ 7 วัน); client ส่ง `credentials` อัตโนมัติผ่าน `request<T>()` |
 | ระดับสิทธิ์ | **public** = ไม่ต้อง login · **user** = ผ่าน `requireAuth` (global ที่ `apiRouter.use('/api', requireAuth)`) · **admin** = `requireAuth` + `requireAdmin` (role `admin`) |
 | Body | `application/json` ยกเว้นการอัปโหลดไฟล์ Packet Tracer (`multipart/form-data`) |
-| Error | `{ "error": string }` พร้อม status `400` (validation), `401` (ยังไม่ login / credential ผิด), `403` (ไม่มีสิทธิ์ / ถูกปิด), `404`, `409` (สถานะขัดแย้ง), `410` (ไฟล์หาย), `429` (rate limit, มีแค่ AI), `500` (ส่ง `err.message` ภายในกลับมาด้วย ⚠), `502/503` (AI / Supabase) |
+| Error | `{ "error": string }` พร้อม status `400` (validation), `401` (ยังไม่ login / credential ผิด), `403` (ไม่มีสิทธิ์ / ถูกปิด), `404`, `409` (สถานะขัดแย้ง), `410` (ไฟล์หาย), `429` (rate limit, มีแค่ AI), `500` (ส่ง `err.message` ภายในกลับมาด้วย ⚠), `502/503` (AI / Supabase); error ที่หลุดจาก route (รวม JSON body ผิดรูปแบบ) ได้ `{ error: 'Invalid request' }` (คง 4xx เดิม) หรือ 500 `{ error: 'Internal error' }` ไม่มี stack trace |
 | Naming | route เก่าส่งคอลัมน์ snake_case ดิบ (เช่น `/api/missions`) ส่วน route ใหม่และ admin ใช้ camelCase **endpoint ใหม่ให้ใช้ camelCase** |
 | เวลา | ISO-8601 string |
 
@@ -98,8 +98,8 @@
 `CompetitionRoomState` = `{ room: { id, code, missionId, missionTitle, …, status: 'waiting'|'lobby'|'countdown'|'running'|'finished'|'cancelled', durationSeconds, startedAt, remainingSeconds, roomName, maxParticipants }, missions[], members[] (รวม bot ที่ `userId` ติดลบ), isHost, serverTime, solvedMissionIds }`
 
 กติกาการแข่งขัน:
-- **host ไม่ใช่ผู้แข่งขัน:** สร้างห้องแล้ว `members` ว่าง, host ไม่นับในความจุ `maxParticipants`, host ส่ง flag / เปิด hint / answer / finish ได้ 409 (host ที่ไม่มีแถวสมาชิก). host จะกลายเป็นผู้แข่งขันก็ต่อเมื่อเรียก `GET …/missions/:missionId/variant` เองตอนห้อง running (พฤติกรรมเดิมของ API, UI ไม่เรียก)
-- **ซ่อนคะแนน/อันดับระหว่างแข่ง:** ผู้เล่นที่ไม่ใช่ host จะไม่ได้รับ `missions[].scoreValue`, `members[].score`, `members[].rank`, `hints[].penalty`, `totalPenalty`, และ `score/awardedScore/penalty` ใน response ของ flag จนกว่าห้องจะ `finished`/`cancelled`; ระหว่างซ่อน `members` เรียงตามเวลาเข้าห้อง. host เห็นทุกฟิลด์เสมอ
+- **host ไม่ใช่ผู้แข่งขัน:** สร้างห้องแล้ว `members` ว่าง, host ไม่นับในความจุ `maxParticipants`, host ที่ไม่มีแถวสมาชิกเรียก variant / lab / flag / hint / answer / finish ได้ 409 `The host is not a participant in this competition` (ไม่มีทางเข้าร่วมแข่งเอง). ห้องเก่าที่ host มีแถวสมาชิกอยู่แล้ว (ก่อนการเปลี่ยนนี้) ถือว่า host เป็นผู้เล่น: ไม่เห็นผลสด และเรียก `/end` ได้ 403
+- **ซ่อนคะแนน/อันดับ/ความคืบหน้าระหว่างแข่ง:** จนกว่าห้องจะ `finished`/`cancelled` ผู้เล่นจะไม่ได้รับ `missions[].scoreValue`, `score`/`rank` (รวมแถวของตัวเอง), `hints[].penalty`, `totalPenalty`, และ `score/awardedScore/penalty` ใน response ของ flag; แถวของผู้เล่นอื่น/bot มีเฉพาะ `{ userId, username, joinedAt, isBot, avatar, isCurrentUser, status: 'active'\|'finished' }` (ไม่มี solvedCount, correctCount, lastSolvedAt, hintsUsed, elapsedMs, finishedAt, botDifficulty, isDisqualified; ผู้ถูกตัดสิทธิ์แสดงเป็น `finished`); แถวของตัวเองยังมีความคืบหน้าของตัวเอง; ระหว่างซ่อน `members` เรียงตามเวลาเข้าห้อง. เฉพาะ host ที่ไม่ได้แข่ง (ไม่มีแถวสมาชิก) เห็นทุกฟิลด์สด
 - `solvedMissionIds: number[]` = ภารกิจที่ผู้เรียกแก้แล้วในห้องนี้
 - **คะแนน:** ภารกิจละ `scoreValue` = 1000 + โบนัสเวลา `floor(500 × เวลาห้องที่เหลือ/เวลาห้องทั้งหมด)` − penalty ของ hint ของภารกิจนั้น (หักครั้งเดียวต่อภารกิจ, ไม่ต่ำกว่า 0); hint ของภารกิจที่ยังไม่แก้ไม่หักคะแนน; `/answer` และ `/finish` ไม่เปลี่ยนคะแนน; timeout เก็บคะแนนที่ได้ไว้
 - **อันดับ:** เรียง score → solvedCount → lastSolvedAt เร็วกว่า; ค่าเท่ากันได้อันดับร่วมกัน; ผู้ถูกตัดสิทธิ์อยู่ท้าย
@@ -117,8 +117,8 @@
 | POST | `/api/competitions/rooms/:code/bots` | `{ count (1–10), difficulty: 'easy'\|'medium'\|'hard'\|'mixed', displayName?, avatar? }` | host เท่านั้น, ทำได้ใน lobby |
 | DELETE | `/api/competitions/rooms/:code/bots/:botId` | – | host เท่านั้น, ทำได้ใน lobby |
 | POST | `/api/competitions/rooms/:code/cancel` | – | host → ยกเลิกห้อง; คนอื่น → ออกจากห้อง; `{ success: true }`; ห้องที่ `finished`/`cancelled` แล้วไม่เปลี่ยนอะไร |
-| POST | `/api/competitions/rooms/:code/end` | – | host เท่านั้น, ทำได้ตอน countdown หรือ running → `status: 'finished'`, `endReason: 'host_ended'` (เดิม `cancelled`/`host_cancelled`); เรียกซ้ำเมื่อจบแล้วได้ 200 พร้อม state เดิม (ผลไม่เปลี่ยน); 409 ใน lobby |
-| GET | `/api/competitions/rooms/:code/leaderboard` | – | `{ leaderboard: CompetitionMember[] }` พร้อม score/rank; host ได้ทุกเวลา, ผู้เล่นได้เมื่อห้อง `finished`/`cancelled` เท่านั้น (นอกนั้น 403) |
+| POST | `/api/competitions/rooms/:code/end` | – | host ที่ไม่ได้แข่งเท่านั้น (host ที่มีแถวสมาชิกในห้องเก่า → 403), ทำได้ตอน countdown หรือ running → `status: 'finished'`, `endReason: 'host_ended'` (เดิม `cancelled`/`host_cancelled`); เรียกซ้ำเมื่อจบแล้วได้ 200 พร้อม state เดิม (ผลไม่เปลี่ยน); 409 ใน lobby |
+| GET | `/api/competitions/rooms/:code/leaderboard` | – | `{ leaderboard: CompetitionMember[] }` พร้อม score/rank; host ที่ไม่ได้แข่งได้ทุกเวลา, ผู้เล่นได้เมื่อห้อง `finished`/`cancelled` เท่านั้น (นอกนั้น 403) |
 | GET | `/api/competitions/rooms/:code/hints?missionId=` | – | `{ hints: [{ id, hintOrder, penalty, hintText \| null, isUnlocked }] }`; ไม่มี `penalty` สำหรับผู้เล่นระหว่างแข่ง |
 | POST | `/api/competitions/rooms/:code/hints/:hintId` | – | ต้องเป็น running; `{ id, hintOrder, hintText, penalty, totalHintsUsed, totalPenalty }`; ผู้เล่นไม่ได้ `penalty`/`totalPenalty`; 409 ถ้าภารกิจของ hint แก้ไปแล้ว |
 | POST | `/api/competitions/rooms/:code/flag` | `{ missionId, flag }` | ต้องเป็น running; ถูก: `{ success: true, score, awardedScore, penalty, elapsedMs, completed, state }` (`score/awardedScore/penalty` เฉพาะ host หรือเมื่อห้องจบ); ผิด: `{ success: false, message }` (status 200); 409 เมื่อแก้ไปแล้ว; ตรวจกับ variant ของห้องเท่านั้น ดู 10A.2 |

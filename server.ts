@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { apiRouter } from './server/api.ts';
+import { apiErrorHandler, apiRouter } from './server/api.ts';
 import { databaseProvider, checkDatabaseHealth } from './server/database-provider.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -54,6 +54,9 @@ app.use(express.static(path.join(__dirname, 'dist')));
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
+
+// Generic JSON errors (e.g. malformed request bodies from express.json()); never a stack trace.
+app.use(apiErrorHandler);
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Network Engineer CTF server running on http://0.0.0.0:${PORT}`);

@@ -55,8 +55,13 @@ function requireMember(req: Request, code: string) {
   return { room, user, member };
 }
 
-// Scores and ranks stay hidden from players until the room has ended; the host always sees them.
-const resultsRevealed = (room: any, isHost: boolean) => isHost || room.status === ROOM_STATUS.FINISHED || room.status === ROOM_STATUS.CANCELLED;
+// Scores, ranks and others' progress stay hidden until the room has ended. Only a host who is not
+// competing (no member row) sees them live; a legacy host with a member row is treated as a player.
+const isSpectatingHost = (access: { room: any; user: { id: number }; member: any }) => access.room.hostUserId === access.user.id && !access.member;
+const resultsRevealed = (room: any, spectatingHost: boolean) => spectatingHost || room.status === ROOM_STATUS.FINISHED || room.status === ROOM_STATUS.CANCELLED;
+// Fields of another member that are safe to show while results are hidden.
+const publicMember = (member: any) => ({ userId: member.userId, username: member.username, joinedAt: member.joinedAt, isBot: member.isBot,
+  avatar: member.avatar, isCurrentUser: member.isCurrentUser, status: member.status === 'active' ? 'active' : 'finished' });
 
 // Ends a running room once it has at least one participant (member who has not left, or bot)
 // and nobody is still active. Disqualified members are stored as finished, so they never block.
@@ -166,7 +171,7 @@ export function roomState(req: Request, code: string) {
   const withRanks = ranked.map((member, index) => ({ ...member, rank: index + 1, isCurrentUser: !member.isBot && member.userId === access.user.id }));
   withRanks.forEach((member, index) => { if (index > 0 && standing(ranked[index - 1], ranked[index]) === 0) member.rank = withRanks[index - 1].rank; });
   const isHost = access.room.hostUserId === access.user.id;
-  const revealed = resultsRevealed(access.room, isHost);
+  const revealed = resultsRevealed(access.room, isSpectatingHost(access));
   const solvedMissionIds = (db.prepare('SELECT mission_id AS missionId FROM competition_mission_solves WHERE room_id=? AND user_id=? ORDER BY solved_at,mission_id')
     .all(access.room.id, access.user.id) as Array<{ missionId: number }>).map((row) => Number(row.missionId));
   const serverNow = Date.now();
@@ -174,7 +179,8 @@ export function roomState(req: Request, code: string) {
     room: { ...access.room, remainingSeconds: remainingSeconds(access.room, serverNow) },
     missions: revealed ? missions : missions.map(({ scoreValue: _scoreValue, ...mission }) => mission),
     // While hidden, list in join order so the order does not leak the standings.
-    members: revealed ? withRanks : [...withRanks].sort(byJoin).map(({ score: _score, rank: _rank, ...member }) => member),
+    // The caller's own row keeps its progress (without score/rank); other rows carry public fields only.
+    members: revealed ? withRanks : [...withRanks].sort(byJoin).map(({ score: _score, rank: _rank, ...member }) => member.isCurrentUser ? member : publicMember(member)),
     isHost,
     serverTime: new Date(serverNow).toISOString(),
     solvedMissionIds,
@@ -247,10 +253,12 @@ competitionsRouter.get('/rooms/:code', (req, res) => {
 });
 
 competitionsRouter.get('/rooms/:code/leaderboard', (req, res) => {
+  const access = requireMember(req, req.params.code);
+  if ('error' in access) return res.status(access.status).json({ error: access.error });
   const state = roomState(req, req.params.code);
   if ('error' in state) return res.status(state.status).json({ error: state.error });
   if (!('members' in state)) return res.status(500).json({ error: 'Unable to load the leaderboard' });
-  if (!resultsRevealed(state.room, state.isHost)) return res.status(403).json({ error: 'The leaderboard is available when the competition ends' });
+  if (!resultsRevealed(state.room, isSpectatingHost(access))) return res.status(403).json({ error: 'The leaderboard is available when the competition ends' });
   res.json({ leaderboard: state.members });
 });
 
@@ -324,7 +332,7 @@ competitionsRouter.get('/rooms/:code/hints', (req, res) => {
     CASE WHEN usage.hint_id IS NULL THEN 0 ELSE 1 END AS isUnlocked
     FROM hints hint LEFT JOIN competition_hint_usage usage ON usage.hint_id=hint.id AND usage.room_id=? AND usage.user_id=?
     WHERE hint.mission_id=? ORDER BY hint.hint_order`).all(access.room.id, access.user.id, missionId) as any[];
-  const revealed = resultsRevealed(access.room, access.room.hostUserId === access.user.id);
+  const revealed = resultsRevealed(access.room, isSpectatingHost(access));
   res.json({ hints: revealed ? hints : hints.map(({ penalty: _penalty, ...hint }) => hint) });
 });
 
@@ -347,7 +355,7 @@ competitionsRouter.post('/rooms/:code/hints/:hintId', (req, res) => {
   const usage = db.prepare(`SELECT COUNT(*) AS count,COALESCE(SUM(hint.xp_penalty),0) AS penalty FROM competition_hint_usage usage
     JOIN hints hint ON hint.id=usage.hint_id WHERE usage.room_id=? AND usage.user_id=?`).get(access.room.id, access.user.id) as any;
   db.prepare('UPDATE competition_members SET hints_used=? WHERE room_id=? AND user_id=?').run(usage.count, access.room.id, access.user.id);
-  if (resultsRevealed(access.room, access.room.hostUserId === access.user.id)) return res.json({ ...hint, totalHintsUsed: Number(usage.count), totalPenalty: Number(usage.penalty) });
+  if (resultsRevealed(access.room, isSpectatingHost(access))) return res.json({ ...hint, totalHintsUsed: Number(usage.count), totalPenalty: Number(usage.penalty) });
   const { penalty: _penalty, ...publicHint } = hint;
   res.json({ ...publicHint, totalHintsUsed: Number(usage.count) });
 });
@@ -422,21 +430,13 @@ function submitRoomFlag(req: Request, res: import('express').Response) {
       Number(progress.solvedCount), hintsUsed, completed ? elapsedMs : null, Number(progress.score), access.room.id, access.user.id);
   finishRoomIfAllDone(access.room.id, solvedAt);
   const state = roomState(req, access.room.code) as any;
-  const scores = resultsRevealed(state.room, state.isHost) ? { score: Number(progress.score), awardedScore, penalty } : {};
+  const scores = resultsRevealed(state.room, isSpectatingHost(access)) ? { score: Number(progress.score), awardedScore, penalty } : {};
   res.json({ success: true, ...scores, elapsedMs: completed ? elapsedMs : null, completed, state });
 }
 
-function requireRoomMissionForVariant(req: Request, res: import('express').Response, enrollHost = false) {
+function requireRoomMissionForVariant(req: Request, res: import('express').Response) {
   const access = requireMember(req, String(req.params.code));
   if ('error' in access) { res.status(access.status).json({ error: access.error }); return null; }
-  if (enrollHost && !access.member) {
-    // Opening a challenge through the API makes the host a competitor (previous behaviour).
-    updateRoomClock(access.room);
-    if (access.room.status === ROOM_STATUS.RUNNING) {
-      db.prepare('INSERT OR IGNORE INTO competition_members(room_id,user_id,joined_at) VALUES(?,?,?)').run(access.room.id, access.user.id, new Date().toISOString());
-      access.member = db.prepare('SELECT * FROM competition_members WHERE room_id=? AND user_id=?').get(access.room.id, access.user.id) as any;
-    }
-  }
   if (isDisqualified(access.room.id, access.user.id)) { res.status(403).json({ error: COMPETITION_DISQUALIFIED, disqualified: true }); return null; }
   const unavailable = requireRunning(access);
   if (unavailable) { res.status(409).json({ error: unavailable }); return null; }
@@ -450,7 +450,7 @@ function requireRoomMissionForVariant(req: Request, res: import('express').Respo
 // Per (user, mission, room) variant; public fields only.
 competitionsRouter.get('/rooms/:code/missions/:missionId/variant', (req, res) => {
   try {
-    const context = requireRoomMissionForVariant(req, res, true);
+    const context = requireRoomMissionForVariant(req, res);
     if (!context) return;
     res.json({ variant: toPublicVariant(assignVariant(context.access.user.id, context.missionId, context.access.room.id)) });
   } catch (err: any) {
@@ -481,6 +481,8 @@ competitionsRouter.post('/rooms/:code/end', (req, res) => {
   const access = requireMember(req, req.params.code);
   if ('error' in access) return res.status(access.status).json({ error: access.error });
   if (access.room.hostUserId !== access.user.id) return res.status(403).json({ error: 'Only the host can end the competition' });
+  // Legacy rooms stored the host as a member; a competing host must not decide when the room ends.
+  if (access.member) return res.status(403).json({ error: 'A host who competes cannot end the competition' });
   updateRoomClock(access.room);
   // Ending again returns the frozen final state unchanged.
   if ([ROOM_STATUS.FINISHED, ROOM_STATUS.CANCELLED].includes(access.room.status)) return res.json(roomState(req, access.room.code));

@@ -1501,10 +1501,13 @@ apiRouter.get('/api/download/lab/:filename', (req, res) => {
 });
 
 // Last resort for errors thrown past a route's own try/catch: log on the server and never
-// send stack traces or internal messages to the client. Must stay the last apiRouter entry.
-apiRouter.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+// send stack traces or internal messages to the client. Also mounted at app level (after the
+// API) so app-level middleware errors such as malformed JSON bodies are covered too.
+export function apiErrorHandler(err: any, _req: Request, res: Response, next: NextFunction) {
   console.error('Unhandled API error', err);
   if (res.headersSent) return next(err);
   const status = Number(err?.status || err?.statusCode);
   res.status(status >= 400 && status < 500 ? status : 500).json({ error: status >= 400 && status < 500 ? 'Invalid request' : 'Internal error' });
-});
+}
+// Must stay the last apiRouter entry.
+apiRouter.use(apiErrorHandler);

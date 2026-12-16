@@ -46,6 +46,8 @@ learningLabsRouter.put('/:moduleId/file',requireAdmin,(req,res)=>{
  const id=String(req.params.moduleId);
  if(!validId(id))return res.status(400).json({error:'Invalid learning module'});
  upload(req,res,error=>{
+  // Once the DB row points at the uploaded file it is the live lesson file and must be kept.
+  let committed=false;
   try{
   if(error){
    const safe=error instanceof MulterError||(error instanceof Error&&fileFilterMessages.has(error.message));
@@ -61,6 +63,7 @@ learningLabsRouter.put('/:moduleId/file',requireAdmin,(req,res)=>{
   try{
    db.prepare(`INSERT INTO learning_module_labs(module_id,original_filename,stored_filename,file_size,updated_at) VALUES(?,?,?,?,?)
     ON CONFLICT(module_id) DO UPDATE SET original_filename=excluded.original_filename,stored_filename=excluded.stored_filename,file_size=excluded.file_size,updated_at=excluded.updated_at`).run(id,req.file.originalname,req.file.filename,req.file.size,new Date().toISOString());
+   committed=true;
   }catch{fs.unlinkSync(req.file.path);return res.status(500).json({error:'Unable to save the lesson file'});}
   if(previous){const old=resolveFile(previous.stored_filename);if(old&&fs.existsSync(old))fs.unlinkSync(old);}
   const saved=db.prepare('SELECT * FROM learning_module_labs WHERE module_id=?').get(id) as LabRow;
@@ -69,7 +72,7 @@ learningLabsRouter.put('/:moduleId/file',requireAdmin,(req,res)=>{
   }catch(err){
    // A sync throw here (fs or DB) must not crash the process or leave an orphan upload.
    console.error('Learning lab save failed',err);
-   if(req.file)fs.rmSync(req.file.path,{force:true});
+   if(req.file&&!committed)fs.rmSync(req.file.path,{force:true});
    if(!res.headersSent)res.status(500).json({error:'Unable to save the lesson file'});
   }
  });
