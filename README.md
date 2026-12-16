@@ -12,7 +12,7 @@
 
 ## Supabase และ PostgreSQL
 
-กำหนดตัวแปรต่อไปนี้ใน `.env` หรือ Railway:
+กำหนดตัวแปรต่อไปนี้ใน `.env`:
 
 - `DATABASE_URL` เป็น PostgreSQL connection string ของ Supabase
 - `SUPABASE_URL` และ `SUPABASE_SERVICE_ROLE_KEY` สำหรับ Server Admin API
@@ -27,13 +27,9 @@
 
 ตรวจการตั้งค่าบริการด้วย `npm run db:check`
 
-## Railway
-
-`railway.json` กำหนดให้ Railway build หน้าเว็บด้วย `npm run build`, เริ่ม Express ด้วย `npm start` และตรวจสถานะที่ `/health`
-
 ## Netlify + Supabase
 
-`netlify.toml` กำหนดให้ Netlify build frontend และรัน Express API ผ่าน Netlify Functions โดยไม่ต้องมี Railway
+`netlify.toml` กำหนดให้ Netlify build frontend และรัน Express API ผ่าน Netlify Functions
 
 เพิ่ม Environment variables ต่อไปนี้ใน Netlify:
 

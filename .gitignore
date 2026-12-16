@@ -16,6 +16,8 @@ storage/packet-tracer-labs/
 *.log
 .env*
 !.env.example
-เส้นทางการ
 # Private assessment bank with answer keys (never commit; repo is public)
 private/
+supabase/.temp/
+/metadata.json
+/module01-browser-check.mjs
